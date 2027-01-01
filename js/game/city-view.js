@@ -501,37 +501,54 @@ export class CityView {
         return group;
     }
 
+    _sidewalkClearance() {
+        return ROAD_HALF_WIDTH + CURB + SIDEWALK + 0.35;
+    }
+
+    _footprintClearOfStreet(x, z, w, d) {
+        const half = Math.max(w, d) / 2 + 0.28;
+        return this._distToRoad(x, z) >= this._sidewalkClearance() + half;
+    }
+
     _addBlocks() {
         const districts = [
-            { x: 10, z: 20, rx: 13, rz: 11, step: 8, floors: [3, 5], kinds: ['plaster', 'brick'], w: 6.2, d: 6.4 },
-            { x: 28, z: 74, rx: 46, rz: 26, step: 11, floors: [5, 9], kinds: ['glass', 'concrete', 'plaster'], w: 8.4, d: 8.2 },
-            { x: 84, z: 74, rx: 26, rz: 26, step: 11, floors: [4, 7], kinds: ['plaster', 'concrete', 'brick'], w: 8.2, d: 8 },
-            { x: -82, z: 58, rx: 28, rz: 26, step: 11, floors: [3, 6], kinds: ['brick', 'plaster'], w: 8, d: 7.8 },
-            { x: 8, z: -54, rx: 42, rz: 28, step: 11, floors: [3, 6], kinds: ['brick', 'plaster', 'concrete'], w: 8.2, d: 8 }
+            { x: 10, z: 20, rx: 13, rz: 11, step: 8, floors: [3, 5], kinds: ['plaster', 'brick'], w: 3.8, d: 3.8 },
+            { x: 28, z: 74, rx: 46, rz: 26, step: 11, floors: [5, 9], kinds: ['glass', 'concrete', 'plaster'], w: 4.8, d: 4.6 },
+            { x: 84, z: 74, rx: 26, rz: 26, step: 11, floors: [4, 7], kinds: ['plaster', 'concrete', 'brick'], w: 4.8, d: 4.6 },
+            { x: -82, z: 58, rx: 28, rz: 26, step: 11, floors: [3, 6], kinds: ['brick', 'plaster'], w: 4.6, d: 4.4 },
+            { x: 8, z: -54, rx: 42, rz: 28, step: 11, floors: [3, 6], kinds: ['brick', 'plaster', 'concrete'], w: 4.8, d: 4.6 }
+        ];
+        const blockCenters = [
+            [-5, 61], [17, 61], [39, 61], [61, 61], [83, 61],
+            [-5, 83], [17, 83], [61, 83], [83, 83],
+            [-93, 47], [-71, 47], [-93, 69],
+            [10, 20],
+            [-17, -65], [5, -43], [5, -65], [27, -43], [27, -65]
         ];
         let n = 1;
-        for (const district of districts) {
-            for (let x = district.x - district.rx; x <= district.x + district.rx; x += district.step) {
-                for (let z = district.z - district.rz; z <= district.z + district.rz; z += district.step) {
-                    const jx = x + (hash(n) - 0.5) * 1.6;
-                    const jz = z + (hash(n + 3) - 0.5) * 1.6;
-                    const nx = (jx - district.x) / district.rx;
-                    const nz = (jz - district.z) / district.rz;
-                    if (nx * nx + nz * nz > 1) continue;
-                    if (!isLand(jx, jz) || this._distToRoad(jx, jz) < ROAD_HALF_WIDTH + 3.4 || this._plotOccupies(jx, jz)) continue;
-                    const floors = district.floors[0] + Math.floor(hash(n + 5) * (district.floors[1] - district.floors[0] + 1));
-                    this.scene.add(this._makeBuilding(
-                        jx,
-                        jz,
-                        district.w + hash(n + 2) * 1.8,
-                        district.d + hash(n + 4) * 1.6,
-                        floors,
-                        district.kinds[n % district.kinds.length],
-                        n
-                    ));
-                    n += 1;
-                }
+        for (const [cx, cz] of blockCenters) {
+            const district = districts.find((item) => {
+                const nx = (cx - item.x) / item.rx;
+                const nz = (cz - item.z) / item.rz;
+                return nx * nx + nz * nz <= 1.15;
+            }) || districts[1];
+            const w = district.w + hash(n + 2) * 0.4;
+            const d = district.d + hash(n + 4) * 0.4;
+            if (!isLand(cx, cz) || this._plotOccupies(cx, cz) || !this._footprintClearOfStreet(cx, cz, w, d)) {
+                n += 1;
+                continue;
             }
+            const floors = district.floors[0] + Math.floor(hash(n + 5) * (district.floors[1] - district.floors[0] + 1));
+            this.scene.add(this._makeBuilding(
+                cx,
+                cz,
+                w,
+                d,
+                floors,
+                district.kinds[n % district.kinds.length],
+                n
+            ));
+            n += 1;
         }
     }
 
@@ -542,7 +559,7 @@ export class CityView {
             group.position.set(site.x, 0, site.z);
             if (site.site === 'demolished') {
                 const slab = new THREE.Mesh(
-                    new THREE.BoxGeometry(22, 0.16, 18),
+                    new THREE.BoxGeometry(6.2, 0.16, 5.6),
                     new THREE.MeshStandardMaterial({ map: gravel, color: '#9a9086', roughness: 0.96 })
                 );
                 slab.position.y = 0.08;
@@ -553,12 +570,12 @@ export class CityView {
                         new THREE.DodecahedronGeometry(0.38 + hash(i + id.length) * 0.55),
                         new THREE.MeshStandardMaterial({ color: i % 2 ? '#7a7068' : '#8d5a45', roughness: 1 })
                     );
-                    rubble.position.set(-7 + i * 1.7, 0.38, -3.4 + (i % 3) * 2.3);
+                    rubble.position.set(-2.1 + i * 0.5, 0.38, -1.4 + (i % 3) * 1.1);
                     rubble.rotation.set(hash(i) * 2, hash(i + 2) * 2, hash(i + 4));
                     rubble.castShadow = true;
                     group.add(rubble);
                 }
-                for (const [fx, fz, fw, fd] of [[0, 9.3, 23, 0.1], [0, -9.3, 23, 0.1], [11.4, 0, 0.1, 18.6], [-11.4, 0, 0.1, 18.6]]) {
+                for (const [fx, fz, fw, fd] of [[0, 2.9, 6.4, 0.1], [0, -2.9, 6.4, 0.1], [3.15, 0, 0.1, 5.8], [-3.15, 0, 0.1, 5.8]]) {
                     const fence = new THREE.Mesh(
                         new THREE.BoxGeometry(fw, 1.35, fd),
                         new THREE.MeshStandardMaterial({ color: '#d6a23a', roughness: 0.48, metalness: 0.22 })
@@ -594,13 +611,13 @@ export class CityView {
                 new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8),
                 new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.3, roughness: 0.5 })
             );
-            post.position.set(-1.8, 1.2, 10.2);
+            post.position.set(-1.4, 1.2, site.site === 'demolished' ? 2.2 : 8.4);
             group.add(post);
             const sign = new THREE.Mesh(
-                new THREE.BoxGeometry(4.4, 1.25, 0.1),
+                new THREE.BoxGeometry(3.2, 1.15, 0.1),
                 new THREE.MeshStandardMaterial({ color: site.zone === 'city' ? '#c9842a' : '#2f6f8f' })
             );
-            sign.position.set(0, 2.15, 10.2);
+            sign.position.set(0, 2.15, site.site === 'demolished' ? 2.2 : 8.4);
             sign.castShadow = true;
             group.add(sign);
             group.userData.plotId = id;
@@ -699,18 +716,29 @@ export class CityView {
         }
 
         const parked = [
-            [12.4, 76.2, Math.PI / 2],
-            [54.2, 68.4, Math.PI / 2],
-            [-78.4, 62.2, 0],
-            [-2.2, -48.6, 0]
+            [17, 79.3, Math.PI / 2],
+            [61, 64.7, Math.PI / 2],
+            [-93, 50.6, Math.PI / 2],
+            [5, -46.6, Math.PI / 2]
         ];
         parked.forEach(([x, z, heading], i) => {
-            if (this._plotOccupies(x, z)) return;
+            if (this._plotOccupies(x, z) || this._parkedCarHitsRoad(x, z, heading, 0.92)) return;
             const car = this._makeCar(i % 2 ? '#6d2f2c' : '#d8d3c8', true);
             car.position.set(x, 0.02, z);
             car.rotation.y = heading;
             car.scale.setScalar(0.92);
             this.scene.add(car);
+        });
+    }
+
+    _parkedCarHitsRoad(x, z, heading, scale) {
+        const halfW = 0.95 * scale;
+        const halfL = 2.15 * scale;
+        const corners = [[-halfW, -halfL], [halfW, -halfL], [-halfW, halfL], [halfW, halfL], [0, 0]];
+        return corners.some(([lx, lz]) => {
+            const wx = x + lx * Math.cos(heading) + lz * Math.sin(heading);
+            const wz = z - lx * Math.sin(heading) + lz * Math.cos(heading);
+            return this._distToRoad(wx, wz) <= ROAD_HALF_WIDTH;
         });
     }
 

@@ -131,7 +131,8 @@ export function visibleStructureHit({
  * En pelare som reser sig från fundamentet ska djuptestas som vanligt.
  */
 export function memberShowsThroughTerrain(aY, bY, surfaceA, surfaceB, isPile = false) {
-    const grade = Math.min(surfaceA, surfaceB) - 0.05;
-    if (Math.max(aY, bY) < grade) return true;
-    return !!isPile && Math.min(aY, bY) < grade;
+    const buriedA = aY < surfaceA - 0.05;
+    const buriedB = bY < surfaceB - 0.05;
+    if (buriedA && buriedB) return true;
+    return !!isPile && (buriedA || buriedB);
 }

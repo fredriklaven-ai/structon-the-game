@@ -135,4 +135,6 @@ test('bara helt begravda delar eller pålar ritas genom marken', () => {
     assert.equal(memberShowsThroughTerrain(-1.5, 4.2, 0, 0, false), false);
     assert.equal(memberShowsThroughTerrain(0, -6, 0, 0, true), true);
     assert.equal(memberShowsThroughTerrain(0.2, 6.4, 0, 0, false), false);
+    assert.equal(memberShowsThroughTerrain(1.5, -0.2, 2.0, 0.0, false), true);
+    assert.equal(memberShowsThroughTerrain(-0.2, 3.0, 0.0, 0.5, false), false);
 });

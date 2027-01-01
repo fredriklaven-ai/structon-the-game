@@ -13,6 +13,14 @@ import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
 import { View3D } from './view3d.js';
 import { byggherreBrief } from './coords3d.js';
 
+/** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
+export function reclaimCanvas(canvas) {
+    if (!canvas?.parentNode) return canvas;
+    const fresh = canvas.cloneNode(false);
+    canvas.replaceWith(fresh);
+    return fresh;
+}
+
 export class StructonGame {
     constructor() {
         this.canvas = document.getElementById('game-canvas');
@@ -24,6 +32,8 @@ export class StructonGame {
             this.view3d = View3D.create(this, this.canvas);
         } catch (err) {
             console.warn('3D-vyn kunde inte startas, använder 2D:', err);
+            this.view3d = null;
+            this.canvas = reclaimCanvas(this.canvas);
         }
         this.ui = new UIManager(this, this.canvas);
         if (this.view3d) this.ui.attachView3D(this.view3d);

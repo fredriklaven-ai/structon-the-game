@@ -14,7 +14,10 @@ import {
     memberThicknessMeters,
     defaultCameraRig,
     clampPitch,
-    clampDistance
+    clampDistance,
+    overviewDistance,
+    pairCutawayLayers,
+    nodeMeshIds
 } from './coords3d.js';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -48,7 +51,7 @@ export class View3D {
 
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color('#8FB4D6');
-        this.scene.fog = new THREE.Fog('#8FB4D6', 70, 220);
+        this.scene.fog = new THREE.Fog('#8FB4D6', 140, 380);
 
         this.camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
         const rig = defaultCameraRig(6.5);
@@ -72,6 +75,7 @@ export class View3D {
         this.memberMeshes = new Map();
         this.nodeMeshes = new Map();
         this.terrainKey = '';
+        this.facadeKey = '';
         this.gridHelper = null;
         this.rain = null;
         this.previewLine = null;
@@ -104,8 +108,8 @@ export class View3D {
         sun.shadow.camera.bottom = -50;
         this.scene.add(sun);
         this.sun = sun;
-        const fill = new THREE.DirectionalLight('#9BB7D4', 0.35);
-        fill.position.set(-20, 12, -16);
+        const fill = new THREE.DirectionalLight('#9BB7D4', 0.55);
+        fill.position.set(-12, 16, 28);
         this.scene.add(fill);
     }
 
@@ -176,13 +180,16 @@ export class View3D {
             minY = b.minY;
             maxY = b.maxY;
         }
-        const span = Math.max(maxX - minX, 28);
+        const spanX = Math.max(maxX - minX, 28);
         const rig = defaultCameraRig(lvl?.targetHeight || 6.5);
         const surf = terrain ? terrain.surfaceY(0) : 0;
+        const top = Math.max(maxY, surf + (lvl?.targetHeight || 6.5) + 2);
+        // Rama in tomt och bygghöjd. Djup berggrund ska inte dra ut kameran.
+        const spanY = Math.max(top - (surf - 8), 16);
         this.yaw = rig.yaw;
-        this.pitch = 0.62;
-        this.distance = clampDistance(Math.max(rig.distance, span * 0.72));
-        this.target.set(0, surf + 1.6, BUILDING_DEPTH * 0.4);
+        this.pitch = 0.50;
+        this.distance = Math.max(rig.distance, overviewDistance(spanX, spanY, this.camera.fov));
+        this.target.set((minX + maxX) / 2, surf + Math.max(1.8, (top - surf) * 0.28), BUILDING_DEPTH * 0.4);
         this._applyCamera();
         this.rebuildTerrain();
     }
@@ -194,9 +201,7 @@ export class View3D {
         this.pointer.y = -(screenY / h) * 2 + 1;
         this.raycaster.setFromCamera(this.pointer, this.camera);
         const hit = this.raycaster.ray.intersectPlane(this.constructionPlane, this.hitPoint);
-        if (!hit) {
-            return { x: this.target.x, y: this.target.y };
-        }
+        if (!hit) return null;
         return { x: hit.x, y: hit.y };
     }
 
@@ -232,11 +237,15 @@ export class View3D {
         const profile = terrain.sampleProfile(left, right, 0.7);
         this._addSoilVolume(profile, zFront, zBack);
         this._addBedrock(profile, zFront, zBack, bounds.minY - 8);
-        this._addCutaway(profile, zFront);
+        this._addCutaway(profile, zFront, -0.02);
+        this._addCutaway(profile, zBack, 0.02);
         this._addGroundSurface(profile, zFront, zBack);
         this._addWater(terrain, profile, zFront, zBack);
         this._addTunnels(terrain, zFront, zBack);
+        this._addTunnelMouths(terrain, zFront, zBack);
         this._addCracks(terrain, zFront);
+        this._addCracks(terrain, zBack);
+        this._addHazardMarkers(terrain, zFront, zBack);
         this._addDistantHills(profile, zBack);
         this._addGrid(left, right, terrain);
     }
@@ -328,8 +337,8 @@ export class View3D {
         this.terrainGroup.add(mesh);
     }
 
-    _addCutaway(profile, zFront) {
-        // Geologisk sektion mot kamerans standardsida så lager, berg och jord syns.
+    _addCutaway(profile, zFace, zOffset) {
+        // Geologisk sektion på båda tomtsidorna så lager syns när kameran orbitar.
         const positions = [];
         const colors = [];
         const indices = [];
@@ -337,17 +346,14 @@ export class View3D {
         for (let i = 0; i < profile.length - 1; i++) {
             const a = profile[i];
             const b = profile[i + 1];
-            const layersA = a.layers || [];
-            const layersB = b.layers || [];
-            const n = Math.min(layersA.length, layersB.length);
-            for (let k = 0; k < n; k++) {
-                const soil = getSoil(layersA[k].type);
+            for (const [layerA, layerB] of pairCutawayLayers(a.layers || [], b.layers || [])) {
+                const soil = getSoil(layerA.type);
                 const c = hexColor(soil.fillColor || soil.color);
                 positions.push(
-                    a.x, layersA[k].topY, zFront - 0.02,
-                    b.x, layersB[k].topY, zFront - 0.02,
-                    b.x, layersB[k].bottomY, zFront - 0.02,
-                    a.x, layersA[k].bottomY, zFront - 0.02
+                    a.x, layerA.topY, zFace + zOffset,
+                    b.x, layerB.topY, zFace + zOffset,
+                    b.x, layerB.bottomY, zFace + zOffset,
+                    a.x, layerA.bottomY, zFace + zOffset
                 );
                 for (let t = 0; t < 4; t++) colors.push(c.r, c.g, c.b);
                 indices.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
@@ -416,7 +422,37 @@ export class View3D {
         }
     }
 
-    _addCracks(terrain, zFront) {
+    _addTunnelMouths(terrain, zFront, zBack) {
+        for (const t of terrain.tunnels) {
+            const collapsed = terrain.collapsedTunnels.has(t.id);
+            const geo = new THREE.CircleGeometry(1, 24);
+            geo.scale(t.width / 2, t.height / 2, 1);
+            const mat = new THREE.MeshStandardMaterial({
+                color: collapsed ? '#64748B' : '#0B1220',
+                roughness: 0.75,
+                side: THREE.DoubleSide
+            });
+            const rimGeo = new THREE.RingGeometry(0.92, 1.12, 28);
+            rimGeo.scale(t.width / 2, t.height / 2, 1);
+            const rimMat = new THREE.MeshStandardMaterial({
+                color: collapsed ? '#94A3B8' : '#E2E8F0',
+                roughness: 0.55,
+                side: THREE.DoubleSide
+            });
+            for (const [zFace, sign] of [[zFront, -1], [zBack, 1]]) {
+                const mesh = new THREE.Mesh(geo.clone(), mat);
+                mesh.position.set(t.x, t.y, zFace + sign * 0.06);
+                this.terrainGroup.add(mesh);
+                const rim = new THREE.Mesh(rimGeo.clone(), rimMat);
+                rim.position.set(t.x, t.y, zFace + sign * 0.08);
+                this.terrainGroup.add(rim);
+            }
+            geo.dispose();
+            rimGeo.dispose();
+        }
+    }
+
+    _addCracks(terrain, zFace) {
         for (const crack of terrain.cracks) {
             const poly = terrain.crackPolygon(crack);
             const shape = new THREE.Shape();
@@ -426,8 +462,51 @@ export class View3D {
             shape.lineTo(crack.x - poly.botHalf, poly.botY);
             const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.4, bevelEnabled: false });
             const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#1F0A0A', roughness: 1 }));
-            mesh.position.z = zFront - 0.2;
+            mesh.position.z = zFace >= 0 ? zFace + 0.05 : zFace - 1.45;
             this.terrainGroup.add(mesh);
+            const outline = new THREE.LineLoop(
+                new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(crack.x - poly.topHalf, poly.topY, 0),
+                    new THREE.Vector3(crack.x + poly.topHalf, poly.topY, 0),
+                    new THREE.Vector3(crack.x + poly.botHalf, poly.botY, 0),
+                    new THREE.Vector3(crack.x - poly.botHalf, poly.botY, 0)
+                ]),
+                new THREE.LineBasicMaterial({ color: '#F97316' })
+            );
+            outline.position.z = zFace >= 0 ? zFace + 0.12 : zFace - 0.12;
+            this.terrainGroup.add(outline);
+        }
+    }
+
+    _addHazardMarkers(terrain, zFront, zBack) {
+        const depth = zBack - zFront;
+        for (const crack of terrain.cracks) {
+            const y = terrain.surfaceY(crack.x) + 0.08;
+            const geo = new THREE.BoxGeometry(Math.max(0.35, crack.width || 0.9), 0.12, depth * 0.92);
+            const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+                color: '#7C2D12',
+                roughness: 0.9,
+                emissive: '#9A3412',
+                emissiveIntensity: 0.25
+            }));
+            mesh.position.set(crack.x, y, 0);
+            this.terrainGroup.add(mesh);
+        }
+        for (const t of terrain.tunnels) {
+            const y = terrain.surfaceY(t.x) + 0.1;
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(t.width * 0.42, t.width * 0.5, 28),
+                new THREE.MeshStandardMaterial({
+                    color: '#E2E8F0',
+                    roughness: 0.45,
+                    side: THREE.DoubleSide,
+                    emissive: '#CBD5E1',
+                    emissiveIntensity: 0.2
+                })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(t.x, y, 0);
+            this.terrainGroup.add(ring);
         }
     }
 
@@ -526,9 +605,12 @@ export class View3D {
             this._upsertNode(n, BUILDING_DEPTH, true);
             this._upsertTransom(n);
         }
+        const liveMeshIds = new Set();
+        for (const nid of liveNodes) {
+            for (const meshId of nodeMeshIds(nid)) liveMeshIds.add(meshId);
+        }
         for (const [id, mesh] of this.nodeMeshes) {
-            const baseId = id.replace(/:back$/, '').replace(/:span$/, '');
-            if (![...liveNodes].some(nid => id.startsWith(nid))) {
+            if (!liveMeshIds.has(id)) {
                 this.structureGroup.remove(mesh);
                 mesh.geometry.dispose();
                 mesh.material.dispose();
@@ -563,10 +645,15 @@ export class View3D {
         const start = new THREE.Vector3(a.x, a.y, z);
         const end = new THREE.Vector3(b.x, b.y, z);
         const dir = end.clone().sub(start);
-        const len = Math.max(0.05, dir.length());
+        const rawLen = dir.length();
+        if (rawLen < 1e-4) {
+            mesh.visible = false;
+            return;
+        }
+        const len = Math.max(0.05, rawLen);
         mesh.position.copy(start).add(end).multiplyScalar(0.5);
         mesh.scale.set(thickness, len, thickness);
-        mesh.quaternion.setFromUnitVectors(Y_AXIS, dir.normalize());
+        mesh.quaternion.setFromUnitVectors(Y_AXIS, dir.multiplyScalar(1 / rawLen));
 
         let color = hexColor(member.material.color);
         if (showStress) color = parseRgb(stressHeatColor(member.stressRatio || 0));
@@ -617,15 +704,24 @@ export class View3D {
     }
 
     _syncFacades() {
-        this._clearGroup(this.facadeGroup);
         const state = this.game.gameState;
-        if (state === 'build') return;
+        if (state === 'build') {
+            if (this.facadeGroup.children.length) this._clearGroup(this.facadeGroup);
+            this.facadeKey = '';
+            return;
+        }
         const rooms = this.game.claddingRooms?.length
             ? this.game.claddingRooms
             : this.game.physics.getFacadeBays(this.game.resolveFacadeStyle?.() || 'glass');
-        if (!rooms.length) return;
         const progress = state === 'cladding' ? this.game.facadeProgress : 1;
         const seeThrough = state === 'test' || state === 'report';
+        const key = `${state}:${Number(progress).toFixed(3)}:${seeThrough}:${rooms.map(room =>
+            `${room.leftX}:${room.rightX}:${room.topY}:${room.bottomY}:${room.style || ''}`
+        ).join('|')}`;
+        if (key === this.facadeKey) return;
+        this.facadeKey = key;
+        this._clearGroup(this.facadeGroup);
+        if (!rooms.length) return;
         rooms.forEach((room, i) => {
             const local = this._bayProgress(i, rooms.length, progress);
             if (local <= 0.02) return;

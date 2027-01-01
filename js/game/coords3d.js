@@ -82,3 +82,26 @@ export function clampPitch(pitch) {
 export function clampDistance(distance) {
     return Math.max(8, Math.min(220, distance));
 }
+
+/** Avstånd så både tomtens bredd och konstruktionens höjd ryms i översikten. */
+export function overviewDistance(spanX, spanY, fovDeg = 48) {
+    const fov = Math.max(10, fovDeg) * Math.PI / 180;
+    const distY = (Math.max(spanY, 12) * 0.62) / Math.tan(fov / 2);
+    const distX = Math.max(spanX, 28) * 0.72;
+    return clampDistance(Math.max(distX, distY));
+}
+
+/** Para geologiska lager efter typ, inte efter listindex. */
+export function pairCutawayLayers(layersA = [], layersB = []) {
+    const pairs = [];
+    for (const layerA of layersA) {
+        const layerB = layersB.find(layer => layer.type === layerA.type);
+        if (layerB) pairs.push([layerA, layerB]);
+    }
+    return pairs;
+}
+
+/** Exakta mesh-id för en nod: fram, bak och tvärbalk. */
+export function nodeMeshIds(nodeId) {
+    return [nodeId, `${nodeId}:back`, `${nodeId}:span`];
+}

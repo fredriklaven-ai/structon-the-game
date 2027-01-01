@@ -291,6 +291,8 @@ export class UIManager {
             return;
         }
 
+        if (!world) return;
+
         // Endast i byggläge kan man ändra strukturen
         if (this.game.gameState !== 'build') {
             if (this.activeTool === 'inspect') {
@@ -383,6 +385,12 @@ export class UIManager {
             return;
         }
 
+        if (!world) {
+            this.hoverNode = null;
+            this.hoverMember = null;
+            return;
+        }
+
         // Hover-detektion
         this.hoverNode = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
         this.hoverMember = this.findMemberUnder(world.x, world.y);
@@ -461,6 +469,12 @@ export class UIManager {
 
         if (this.isInteracting && this.dragStartNode && this.game.gameState === 'build') {
             const world = this.currentPointerWorld;
+            if (!world) {
+                this.isInteracting = false;
+                this.dragStartNode = null;
+                this.discardOrphanCreatedNodes();
+                return;
+            }
             let endNode = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
 
             if (!endNode) {
@@ -1767,6 +1781,7 @@ export class UIManager {
         const startY = -this.dragStartNode.y * this.zoom;
 
         const world = this.currentPointerWorld;
+        if (!world) return;
         const nearest = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
         const targetPos = nearest ? nearest : this.snapToGrid(world);
 

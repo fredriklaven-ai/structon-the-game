@@ -13,7 +13,10 @@ import {
     byggherreBrief,
     defaultCameraRig,
     clampPitch,
-    clampDistance
+    clampDistance,
+    overviewDistance,
+    pairCutawayLayers,
+    nodeMeshIds
 } from './coords3d.js';
 import { LEVELS } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
@@ -70,4 +73,27 @@ test('kamerariggen tittar snett mot tomten och håller pitch/avstånd inom grän
     assert.equal(clampPitch(3), 1.25);
     assert.equal(clampDistance(1), 8);
     assert.equal(clampDistance(999), 220);
+});
+
+test('översiktskameran backar när konstruktionen är hög', () => {
+    const low = overviewDistance(40, 16, 48);
+    const tall = overviewDistance(40, 48, 48);
+    assert.ok(tall > low, `hög stomme ${tall} ska kräva större avstånd än ${low}`);
+});
+
+test('geologiska lager paras efter typ när kolumner skiljer sig', () => {
+    const pairs = pairCutawayLayers(
+        [{ type: 'moraine', topY: 2, bottomY: 0 }, { type: 'bedrock', topY: 0, bottomY: -6 }],
+        [{ type: 'sand', topY: 3, bottomY: 1 }, { type: 'moraine', topY: 1, bottomY: -1 }]
+    );
+    assert.equal(pairs.length, 1);
+    assert.equal(pairs[0][0].type, 'moraine');
+    assert.equal(pairs[0][1].type, 'moraine');
+});
+
+test('nodmesh-id matchar exakt, inte som prefix', () => {
+    const ids = nodeMeshIds('n12');
+    assert.deepEqual(ids, ['n12', 'n12:back', 'n12:span']);
+    assert.equal(ids.includes('n1'), false);
+    assert.equal('n12'.startsWith('n1'), true);
 });

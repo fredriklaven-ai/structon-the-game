@@ -5,6 +5,7 @@
  */
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
+import { CITY_PLOTS, ROADS } from './city.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -206,7 +207,7 @@ export class UIManager {
             }
         });
         window.addEventListener('keyup', (e) => {
-            if (this.game.gameState === 'drive') this.setDriveKey(e.key, false);
+            this.setDriveKey(e.key, false);
         });
     }
 
@@ -902,6 +903,40 @@ export class UIManager {
         this.game.physics.calculateStats();
     }
 
+    renderDriveFallback(ctx, width, height) {
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#6d7f58';
+        ctx.fillRect(0, 0, width, height);
+        const car = this.game.company?.car || { x: -40, z: 0, heading: Math.PI / 2 };
+        const scale = Math.min(width, height) / 90;
+        const toScreen = (x, z) => ({
+            x: width / 2 + (x - car.x) * scale,
+            y: height / 2 + (z - car.z) * scale
+        });
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#2c3036';
+        ctx.lineWidth = Math.max(6, 10 * scale);
+        for (const road of ROADS) {
+            const a = toScreen(road.x1, road.z1);
+            const b = toScreen(road.x2, road.z2);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+        }
+        for (const site of Object.values(CITY_PLOTS)) {
+            const p = toScreen(site.x, site.z);
+            ctx.fillStyle = site.zone === 'city' ? '#8a8178' : '#7f9458';
+            ctx.fillRect(p.x - 10 * scale, p.y - 8 * scale, 20 * scale, 16 * scale);
+        }
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate(car.heading || 0);
+        ctx.fillStyle = '#1f4f78';
+        ctx.fillRect(-0.9 * scale, -2.1 * scale, 1.8 * scale, 4.2 * scale);
+        ctx.restore();
+    }
+
     // ==========================================
     // RENDERINGSLOOP
     // ==========================================
@@ -922,6 +957,11 @@ export class UIManager {
         if (!ctx) return;
         const width = this.displayWidth;
         const height = this.displayHeight;
+
+        if (this.game.gameState === 'drive') {
+            this.renderDriveFallback(ctx, width, height);
+            return;
+        }
 
         ctx.clearRect(0, 0, width, height);
 

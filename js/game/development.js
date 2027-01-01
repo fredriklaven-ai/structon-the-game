@@ -306,7 +306,17 @@ export function canBuyPlot(company, plot) {
     if (company.active && company.active.plotId !== plot.id) {
         return { ok: false, reason: 'Avsluta det pågående projektet först.' };
     }
-    if (company.cash < plot.price) return { ok: false, reason: 'Kassan räcker inte till tomten.' };
+    const agreementCost = needsAgreement(plot) && !hasAgreement(company, plot.id)
+        ? (plot.agreement?.cost || 0)
+        : 0;
+    if (company.cash < plot.price + agreementCost) {
+        return {
+            ok: false,
+            reason: agreementCost
+                ? 'Kassan räcker inte till tomten och exploateringsavtalet.'
+                : 'Kassan räcker inte till tomten.'
+        };
+    }
     return { ok: true };
 }
 

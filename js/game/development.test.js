@@ -67,6 +67,17 @@ test('köp, användning och materialbeställning styr kassa och tid', () => {
     assert.equal(company.active.daysUsed, 7.5);
 });
 
+test('exploateringstomt kräver kassa för både tomt och avtal', () => {
+    const company = createCompany();
+    company.cash = 740000;
+    const bought = buyPlot(company, 'solbacken');
+    assert.equal(bought.ok, false);
+    assert.equal(company.ownedPlotIds.length, 0);
+    assert.equal(company.active, null);
+    company.cash = 920000;
+    assert.equal(buyPlot(company, 'solbacken').ok, true);
+});
+
 test('rivningstomt i staden kräver inget exploateringsavtal', () => {
     const company = createCompany();
     assert.equal(buyPlot(company, 'karrtomten').ok, true);

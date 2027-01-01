@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     CITY_PLOTS,
+    cityGroundHeight,
     createCar,
     nearestPlot,
     onRoad,
@@ -52,4 +53,10 @@ test('bilen kan köras från en stadstomt till ett exploateringsområde', () => 
     }
     const arrived = nearestPlot(car.x, car.z);
     assert.equal(arrived?.id, 'solbacken');
+});
+
+test('yttervägarna ligger över terrängen', () => {
+    assert.equal(cityGroundHeight(190, 0), 0);
+    assert.equal(cityGroundHeight(150, -140), 0);
+    assert.ok(cityGroundHeight(190, 40) >= 0);
 });

@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { CITY_PLOTS, ROADS, ROAD_HALF_WIDTH, plotSite } from './city.js';
+import { CITY_PLOTS, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, plotSite } from './city.js';
 
 function hash(n) {
     const x = Math.sin(n * 127.1) * 43758.5453;
@@ -119,9 +119,7 @@ export class CityView {
         for (let i = 0; i < pos.count; i++) {
             const x = pos.getX(i);
             const z = pos.getY(i);
-            const hill = Math.sin(x * 0.02) * 1.4 + Math.cos(z * 0.017) * 1.1;
-            const outside = Math.max(0, Math.hypot(x, z) - 140) * 0.012;
-            pos.setZ(i, hill * 0.04 + outside);
+            pos.setZ(i, cityGroundHeight(x, z));
         }
         ground.geometry.computeVertexNormals();
         this.scene.add(ground);

@@ -37,7 +37,7 @@ export const ROADS = [
 
 export const CAR_START = { x: -40, z: 0, heading: Math.PI / 2, speed: 0 };
 
-function distToSegment(px, pz, road) {
+export function distToSegment(px, pz, road) {
     const dx = road.x2 - road.x1;
     const dz = road.z2 - road.z1;
     const len2 = dx * dx + dz * dz || 1;
@@ -50,6 +50,21 @@ function distToSegment(px, pz, road) {
 
 export function onRoad(x, z, roads = ROADS) {
     return roads.some((road) => distToSegment(x, z, road) <= ROAD_HALF_WIDTH);
+}
+
+/** Markhöjd i staden. Gator och tomter ligger plant så vägen inte begravs. */
+export function cityGroundHeight(x, z) {
+    const hill = Math.sin(x * 0.02) * 1.4 + Math.cos(z * 0.017) * 1.1;
+    const outside = Math.max(0, Math.hypot(x, z) - 140) * 0.012;
+    const raw = hill * 0.04 + outside;
+    let nearest = Infinity;
+    for (const road of ROADS) nearest = Math.min(nearest, distToSegment(x, z, road));
+    for (const site of Object.values(CITY_PLOTS)) {
+        nearest = Math.min(nearest, Math.hypot(x - site.x, z - site.z) - 16);
+    }
+    if (nearest <= 8) return 0;
+    if (nearest >= 20) return raw;
+    return raw * ((nearest - 8) / 12);
 }
 
 export function plotSite(plotId) {

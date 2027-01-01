@@ -351,7 +351,7 @@ export class View3D {
 
     _addSiteSurroundings() {
         const plotId = this.game.currentLevel?.development?.plotId;
-        const plot = plotId ? this.game.company?.ownedPlotIds && plotId : null;
+        if (!plotId) return;
         const city = plotId === 'karrtomten' || plotId === 'tegelkanten' || plotId === 'citylaget';
         const street = new THREE.Mesh(
             new THREE.BoxGeometry(46, 0.08, 8),
@@ -388,7 +388,7 @@ export class View3D {
                 rubble.castShadow = true;
                 this.terrainGroup.add(rubble);
             }
-        } else if (plot) {
+        } else {
             const field = new THREE.Mesh(
                 new THREE.BoxGeometry(40, 0.06, 10),
                 new THREE.MeshStandardMaterial({ color: '#6f8a4e', roughness: 1 })

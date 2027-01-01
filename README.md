@@ -1,6 +1,6 @@
 # Structon The Game 🏗️
 
-> **Bygg höga byggnader, bemästra bärverksfysik och stå emot stormar, vindlaster, jordbävningar och jordskred!**
+> **Du är byggherren. Beställ, grunda och res konstruktioner i 3D – och stå till svars när lasterna kommer.**
 
 Spela spelet direkt i webbläsaren eller på mobilen:  
 👉 **[Spela Structon The Game Online](https://fredriklaven-ai.github.io/structon-the-game/)**
@@ -9,10 +9,12 @@ Spela spelet direkt i webbläsaren eller på mobilen:
 
 ## 🎮 Om spelet
 
-I **Structon The Game** agerar du chefsingenjör och bygger allt från små villor till storslagna skyskrapor, kontorstorn och flygplatsterminaler. Varje konstruktion utsätts för realistiska fysikaliska krafter och naturkatastrofer.
+I **Structon The Game** är du **byggherren**. Du tar emot uppdraget, håller budgeten, väljer material och grundläggning och låter konstruktionen prövas. Spelet är ett 3D-strategispel i webbläsaren (Three.js) med samma bärverksregler som tidigare: stomme, mark, laster, Hammurabi och besiktning.
 
 ### 🌟 Funktioner
-- **Realistisk 2D FEM / Bärverksmotor**: Beräknar spänningar (drag, tryck, knäckning) i realtid med färgkodad spännings-heatmap.
+- **3D-vy med Three.js**: Orbitkamera, skuggor, geologisk genomskärning och volymetriska stommar. Bygget sker på konstruktionsplanet; fysiken är densamma som tidigare.
+- **Byggherrens strategi**: Budget, målhöjd, materialval, grundläggning och lastfall. Invigning kräver Hammurabi-intyg.
+- **Realistisk bärverksmotor**: Beräknar spänningar (drag, tryck, knäckning) i realtid med färgkodad spännings-heatmap.
 - **Flera Byggnadsmaterial**:
   - 🧱 **Platsgjuten betong**: Hög tryckhållfasthet för grundplattor och källare.
   - 🏢 **Armerad betong**: Tål både högt tryck och dragkrafter för pelare och bjälklag.
@@ -52,3 +54,5 @@ node server.js
 ```
 
 Öppna sedan `http://localhost:3000` i webbläsaren!
+
+Three.js (MIT) ligger i `js/vendor/` så spelet fungerar utan extra byggsteg och kan publiceras på GitHub Pages.

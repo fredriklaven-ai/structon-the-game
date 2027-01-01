@@ -10,6 +10,8 @@ import { UIManager } from './ui.js';
 import { LEVELS, SANDBOX_LEVEL, facadeStyleForLevel } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
 import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
+import { View3D } from './view3d.js';
+import { byggherreBrief } from './coords3d.js';
 
 export class StructonGame {
     constructor() {
@@ -17,7 +19,14 @@ export class StructonGame {
         this.physics = new PhysicsEngine();
         this.environment = new EnvironmentEngine();
         this.audio = new AudioManager();
+        this.view3d = null;
+        try {
+            this.view3d = View3D.create(this, this.canvas);
+        } catch (err) {
+            console.warn('3D-vyn kunde inte startas, använder 2D:', err);
+        }
         this.ui = new UIManager(this, this.canvas);
+        if (this.view3d) this.ui.attachView3D(this.view3d);
 
         // Speltillstånd
         this.gameState = 'build'; // 'build', 'oath', 'cladding', 'test', 'simulate', 'report'
@@ -153,9 +162,20 @@ export class StructonGame {
         if (t?.tunnels.length) geo.push('bergstunnel');
         if (t?.ravines.length) geo.push('klyfta');
         if (t?.cracks.length) geo.push('spricka');
+        this.updateByggherreBrief();
         this.showToast(geo.length
-            ? `${this.currentLevel.name} · ${geo.join(', ')} – kontrollera bergtäckning`
-            : `Uppdrag: ${this.currentLevel.name}`);
+            ? `Byggherre · ${this.currentLevel.name} · ${geo.join(', ')} – kontrollera bergtäckning`
+            : `Byggherreuppdrag: ${this.currentLevel.name}`);
+    }
+
+    updateByggherreBrief() {
+        const brief = byggherreBrief(this.currentLevel);
+        const roleEl = document.getElementById('hud-role');
+        const goalEl = document.getElementById('hud-brief-goal');
+        const scenarioEl = document.getElementById('hud-brief-scenario');
+        if (roleEl) roleEl.innerText = brief.role;
+        if (goalEl) goalEl.innerText = brief.goal;
+        if (scenarioEl) scenarioEl.innerText = brief.scenario ? `Lastfall: ${brief.scenario}` : '';
     }
 
     updateMaterialPalette() {
@@ -591,7 +611,7 @@ export class StructonGame {
         modal.innerHTML = `
             <div class="modal-content">
                 <div class="report-header ${isPassed ? 'success' : 'fail'}">
-                    <h2>${isPassed ? '✅ BESIKTNING GODKÄND!' : '⚠️ BESIKTNING UNDERKÄND'}</h2>
+                    <h2>${isPassed ? '✅ BESIKTNING GODKÄND FÖR BYGGHERREN' : '⚠️ BESIKTNING UNDERKÄND'}</h2>
                     <div class="stars-container">
                         ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}
                     </div>
@@ -661,7 +681,7 @@ export class StructonGame {
             // Tilt animeras även vid paus så 2.5D-vyn alltid kan visas
             this.updateViewTilt(dt);
 
-            // Rendera canvas
+            // Rendera 3D-vy (eller 2D-fallback)
             this.ui.render();
             this.updateHUD();
 

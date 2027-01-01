@@ -10,7 +10,13 @@ export class UIManager {
     constructor(game, canvas) {
         this.game = game;
         this.canvas = canvas;
-        this.ctx = canvas.getContext('2d');
+        this.view3d = game?.view3d || null;
+        this.ctx = null;
+        try {
+            this.ctx = canvas.getContext('2d');
+        } catch (e) {
+            this.ctx = null;
+        }
 
         // Kamera & Vy
         this.zoom = 24;          // Pixlar per meter
@@ -44,6 +50,7 @@ export class UIManager {
         this.touchPoints = new Map();
         this.initialPinchDist = 0;
         this.initialZoom = this.zoom;
+        this.initialDistance = this.zoom;
         this.lastPinchMidpoint = null;
         this.isTwoFingerGesture = false;
 
@@ -57,14 +64,26 @@ export class UIManager {
         this.observeChrome();
     }
 
+    attachView3D(view3d) {
+        this.view3d = view3d;
+        this.ctx = null;
+        this.initDPI();
+    }
+
     initDPI() {
         const dpr = window.devicePixelRatio || 1;
         const rect = this.canvas.getBoundingClientRect();
+        this.displayWidth = rect.width;
+        this.displayHeight = rect.height;
+        if (this.view3d) {
+            this.view3d.resize();
+            this.layoutChrome();
+            return;
+        }
+        if (!this.ctx) return;
         this.canvas.width = rect.width * dpr;
         this.canvas.height = rect.height * dpr;
         this.ctx.scale(dpr, dpr);
-        this.displayWidth = rect.width;
-        this.displayHeight = rect.height;
         this.layoutChrome();
 
         // Centrera kameran på markytan
@@ -75,6 +94,7 @@ export class UIManager {
     }
 
     screenToWorld(screenX, screenY) {
+        if (this.view3d) return this.view3d.screenToWorld(screenX, screenY);
         const wx = (screenX - this.panX) / this.zoom;
         const wy = (this.panY - screenY) / this.zoom; // Invertera Y för koordinater uppåt
         return { x: wx, y: wy };
@@ -116,6 +136,10 @@ export class UIManager {
             const worldBefore = this.screenToWorld(mouseScreen.x, mouseScreen.y);
 
             const zoomDelta = e.deltaY < 0 ? 1.15 : 0.85;
+            if (this.view3d) {
+                this.view3d.zoomBy(zoomDelta);
+                return;
+            }
             const newZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * zoomDelta));
 
             // Zooma mot muspekaren
@@ -165,6 +189,10 @@ export class UIManager {
     }
 
     zoomBy(factor, screenX = null, screenY = null) {
+        if (this.view3d) {
+            this.view3d.zoomBy(factor);
+            return;
+        }
         const sx = screenX == null ? this.displayWidth / 2 : screenX;
         const sy = screenY == null ? this.displayHeight / 2 : screenY;
         const worldBefore = this.screenToWorld(sx, sy);
@@ -177,6 +205,11 @@ export class UIManager {
      * Zooma ut så att tomt, klyftor, vatten, sprickor och tunnlar syns i vyn.
      */
     fitOverview() {
+        if (this.view3d) {
+            this.view3d.fitOverview();
+            this.layoutChrome();
+            return;
+        }
         const lvl = this.game.currentLevel;
         const terrain = this.game.physics.terrain;
         let minX = -24;
@@ -239,6 +272,7 @@ export class UIManager {
             const pts = Array.from(this.touchPoints.values());
             this.initialPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
             this.initialZoom = this.zoom;
+            this.initialDistance = this.view3d ? this.view3d.distance : this.zoom;
             this.lastPinchMidpoint = this._touchMidpoint(pts);
             this.isTwoFingerGesture = true;
             this.isPanning = true;
@@ -249,9 +283,10 @@ export class UIManager {
             return;
         }
 
-        // Högerklick eller mellanslag -> Panorera
+        // Högerklick: orbit i 3D, panorera i 2D. Mittenknapp: panorera.
         if (e.button === 2 || e.button === 1 || this.activeTool === 'pan') {
             this.isPanning = true;
+            this.orbiting = !!(this.view3d && e.button === 2);
             this.dragStartPos = { x: coords.x, y: coords.y };
             return;
         }
@@ -337,8 +372,13 @@ export class UIManager {
         if (this.isPanning && !this.isTwoFingerGesture) {
             const dx = coords.x - this.dragStartPos.x;
             const dy = coords.y - this.dragStartPos.y;
-            this.panX += dx;
-            this.panY += dy;
+            if (this.view3d) {
+                if (this.orbiting) this.view3d.orbit(dx, dy);
+                else this.view3d.pan(dx, dy);
+            } else {
+                this.panX += dx;
+                this.panY += dy;
+            }
             this.dragStartPos = { x: coords.x, y: coords.y };
             return;
         }
@@ -367,17 +407,28 @@ export class UIManager {
 
         // 1) Scrolla/panorera med mittpunkten
         if (this.lastPinchMidpoint) {
-            this.panX += mid.x - this.lastPinchMidpoint.x;
-            this.panY += mid.y - this.lastPinchMidpoint.y;
+            const dx = mid.x - this.lastPinchMidpoint.x;
+            const dy = mid.y - this.lastPinchMidpoint.y;
+            if (this.view3d) this.view3d.orbit(dx, dy);
+            else {
+                this.panX += dx;
+                this.panY += dy;
+            }
         }
 
         // 2) Nyp-zoom runt mittpunkten
         if (this.initialPinchDist > 0.5) {
-            const worldAtMid = this.screenToWorld(mid.x, mid.y);
             const scale = dist / this.initialPinchDist;
-            this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.initialZoom * scale));
-            this.panX = mid.x - worldAtMid.x * this.zoom;
-            this.panY = mid.y + worldAtMid.y * this.zoom;
+            if (this.view3d) {
+                const startDist = this.initialDistance || this.view3d.distance;
+                this.view3d.distance = Math.max(8, Math.min(220, startDist / Math.max(scale, 0.05)));
+                this.view3d._applyCamera();
+            } else {
+                const worldAtMid = this.screenToWorld(mid.x, mid.y);
+                this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.initialZoom * scale));
+                this.panX = mid.x - worldAtMid.x * this.zoom;
+                this.panY = mid.y + worldAtMid.y * this.zoom;
+            }
         }
 
         this.lastPinchMidpoint = mid;
@@ -755,7 +806,12 @@ export class UIManager {
     // RENDERINGSLOOP
     // ==========================================
     render() {
+        if (this.view3d) {
+            this.view3d.render();
+            return;
+        }
         const ctx = this.ctx;
+        if (!ctx) return;
         const width = this.displayWidth;
         const height = this.displayHeight;
 

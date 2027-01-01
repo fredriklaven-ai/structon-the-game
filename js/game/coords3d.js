@@ -1,0 +1,84 @@
+/**
+ * STRUCTON THE GAME - 3D-koordinater och byggherrestrategi
+ * Fysiken förblir 2D (x horisontellt, y uppåt). Vyn extruderar samma
+ * stomme i djupled så konstruktionen syns som en volym.
+ */
+
+export const BUILDING_DEPTH = 7.2;
+export const SITE_HALF_DEPTH = 18;
+export const CONSTRUCTION_PLANE_Z = 0;
+
+/** Fysikens (x, y) → Three.js (x, y, z). */
+export function physicsToWorld(x, y, z = CONSTRUCTION_PLANE_Z) {
+    return { x, y, z };
+}
+
+/** Träff på konstruktionsplanet → fysikens 2D-koordinater. */
+export function worldToPhysics(wx, wy) {
+    return { x: wx, y: wy };
+}
+
+export function memberThicknessMeters(material) {
+    const px = material?.thickness || 12;
+    let t = Math.max(0.12, px / 100);
+    if (material?.isColumn) t *= 1.15;
+    if (material?.isPile) t *= 1.1;
+    if (material?.isStrut || material?.isTensionOnly) t *= 0.72;
+    return t;
+}
+
+export function facadeDepth() {
+    return BUILDING_DEPTH;
+}
+
+/**
+ * Byggherrens uppdrag: budget, höjd, mark och lastfall.
+ * Ren funktion så kampanjreglerna kan testas utan WebGL.
+ */
+export function byggherreBrief(level) {
+    if (!level) {
+        return {
+            role: 'Byggherre',
+            project: 'Inget uppdrag',
+            goal: '',
+            budget: 0,
+            targetHeight: 0,
+            scenario: ''
+        };
+    }
+    const height = level.targetHeight || 0;
+    const budget = level.budget || 0;
+    const scenario = level.testScenario?.name || '';
+    const goal = height > 0
+        ? `Leverera ${height} m bygghöjd inom ${budget.toLocaleString('sv-SE')} kr`
+        : 'Fritt bygge – håll konstruktionen stabil under valda laster';
+    return {
+        role: 'Byggherre',
+        project: level.name || 'Byggprojekt',
+        subtitle: level.subtitle || '',
+        goal,
+        budget,
+        targetHeight: height,
+        scenario,
+        soil: level.ground?.soilType || 'moraine'
+    };
+}
+
+/** Kamerans standardläge: 3/4-vy mot tomten. */
+export function defaultCameraRig(targetHeight = 6.5) {
+    const h = Math.max(6.5, targetHeight || 6.5);
+    return {
+        yaw: 0.62,
+        pitch: 0.58,
+        distance: 32 + h * 0.9,
+        target: { x: 0, y: 1.4, z: BUILDING_DEPTH * 0.45 }
+    };
+}
+
+export function clampPitch(pitch) {
+    return Math.max(0.08, Math.min(1.25, pitch));
+}
+
+export function clampDistance(distance) {
+    return Math.max(8, Math.min(220, distance));
+}

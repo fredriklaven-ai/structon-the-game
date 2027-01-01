@@ -3,8 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Structon The Game - Konstruktion & Bärverksfysik</title>
+    <title>Structon The Game - Byggherren & Konstruktionerna</title>
     <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./js/vendor/three.module.js"
+        }
+    }
+    </script>
 </head>
 <body>
     <div id="app">
@@ -17,6 +24,7 @@
                 <button class="icon-btn" id="btn-menu" title="Uppdragsmeny">🗺️</button>
                 <div class="game-title-group">
                     <h1>Structon</h1>
+                    <span class="role-badge" id="hud-role">Byggherre</span>
                     <span class="level-badge" id="hud-level-name">Nivå 1: Villa Solbacken</span>
                 </div>
             </div>
@@ -58,6 +66,13 @@
                 <button class="icon-btn" id="btn-mute" title="Ljud av/på">🔊</button>
             </div>
         </header>
+
+        <div class="brief-panel" id="byggherre-brief">
+            <span class="brief-kicker">Byggherrens uppdrag</span>
+            <strong id="hud-brief-goal">Leverera 6.5 m bygghöjd inom 320 000 kr</strong>
+            <span id="hud-brief-scenario">Lastfall: Höststorm &amp; Regn</span>
+            <span class="camera-hint">Höger mus: orbit · Scroll: zoom · Dra: bygg i 3D</span>
+        </div>
 
         <!-- VÄNSTER VERKTYGSLÅDA -->
         <aside class="toolbox">
@@ -150,7 +165,7 @@
         <div class="modal-backdrop" id="level-modal" style="display: none;">
             <div class="modal-content">
                 <div class="card-header">
-                    <h2>🗺️ Välj Byggnadsuppdrag</h2>
+                    <h2>🗺️ Byggherrens uppdrag</h2>
                     <button class="close-btn" onclick="document.getElementById('level-modal').style.display='none'">✕</button>
                 </div>
                 <div class="level-grid" id="level-grid"></div>

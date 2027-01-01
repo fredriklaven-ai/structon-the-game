@@ -144,7 +144,9 @@ export function chooseBuildPoint({
     surfaceAtPlane = null,
     surfaceAtTerrain = null,
     buildZ,
-    allowBelow = false
+    allowBelow = false,
+    preferSurface = false,
+    raise = false
 } = {}) {
     const z = clampBuildZ(buildZ);
     const planeOk = plane && Number.isFinite(plane.x) && Number.isFinite(plane.y);
@@ -159,6 +161,12 @@ export function chooseBuildPoint({
             && terrain.distance + 0.04 < plane.distance;
 
         if (allowBelow && hasSurface && plane.y < surface - 0.15) {
+            return { x: plane.x, y: plane.y, z };
+        }
+        if (terrainOk && preferSurface && hasSurface) {
+            return { x: plane.x, y: surface, z };
+        }
+        if (raise && (!hasSurface || plane.y >= surface - 0.15)) {
             return { x: plane.x, y: plane.y, z };
         }
         if (!terrainCloser && (!hasSurface || plane.y >= surface - 0.15)) {

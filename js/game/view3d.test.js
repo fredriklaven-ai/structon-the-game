@@ -145,14 +145,25 @@ test('byggpunkten ligger på planet under pekaren och begravs inte', () => {
     assert.equal(ground.y, 0.3);
     assert.equal(ground.z, 4);
 
+    const groundBehind = chooseBuildPoint({
+        plane: { x: 4.6, y: 5.9, distance: 14 },
+        terrain: { x: 0.0, y: 0.4, distance: 22 },
+        surfaceAtPlane: 0.7,
+        surfaceAtTerrain: 0.4,
+        buildZ: 0,
+        preferSurface: true
+    });
+    assert.equal(groundBehind.y, 0.7, 'klick på mark bakom planet ska inte sväva');
+
     const elevated = chooseBuildPoint({
         plane: { x: -0.5, y: 6.4, distance: 14 },
         terrain: { x: -2.0, y: 1.1, distance: 22 },
         surfaceAtPlane: 0.2,
         surfaceAtTerrain: 1.1,
-        buildZ: 4
+        buildZ: 4,
+        raise: true
     });
-    assert.equal(elevated.y, 6.4, 'en planträff över marken ska inte snäppa till terrängen bakom');
+    assert.equal(elevated.y, 6.4, 'ett pelardrag ska behålla höjden även om strålen når mark bakom');
 
     const ordinaryCutaway = chooseBuildPoint({
         plane: { x: 0.4, y: -1.6, distance: 16 },

@@ -252,22 +252,44 @@ export class View3D {
         }
 
         const nearestOccluder = blocked[0];
-        const terrainHit = nearestOccluder && this._isInGroup(nearestOccluder.object, this.terrainGroup)
+        let terrainHit = nearestOccluder && this._isInGroup(nearestOccluder.object, this.terrainGroup)
             ? {
                 x: nearestOccluder.point.x,
                 y: nearestOccluder.point.y,
                 distance: nearestOccluder.distance
             }
             : null;
+        if (!terrainHit) {
+            const softGround = [];
+            this.terrainGroup.traverse((obj) => {
+                if (obj.isMesh && obj.visible) softGround.push(obj);
+            });
+            const softHits = softGround.length ? this.raycaster.intersectObjects(softGround, false) : [];
+            if (softHits[0]) {
+                terrainHit = {
+                    x: softHits[0].point.x,
+                    y: softHits[0].point.y,
+                    distance: softHits[0].distance
+                };
+            }
+        }
         const terrain = this.game.physics.terrain;
-        const pileDrag = this.game.ui?.activeTool === 'pile' && this.game.ui?.isInteracting;
+        const ui = this.game.ui;
+        const pileDrag = ui?.activeTool === 'pile' && ui?.isInteracting;
+        const start = ui?.dragStartNode;
+        const raise = !!(ui?.isInteracting && start && planePoint && (
+            ui.activeTool === 'column' ||
+            (Math.abs(planePoint.x - start.x) < 0.85 && planePoint.y > start.y + 0.8)
+        ));
         return chooseBuildPoint({
             plane: planePoint,
             terrain: terrainHit,
             surfaceAtPlane: planePoint && terrain ? terrain.surfaceY(planePoint.x) : null,
             surfaceAtTerrain: terrainHit && terrain ? terrain.surfaceY(terrainHit.x) : null,
             buildZ: this.buildZ,
-            allowBelow: pileDrag
+            allowBelow: pileDrag,
+            preferSurface: !!terrainHit && !raise && !pileDrag,
+            raise
         });
     }
 

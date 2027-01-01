@@ -105,3 +105,33 @@ export function pairCutawayLayers(layersA = [], layersB = []) {
 export function nodeMeshIds(nodeId) {
     return [nodeId, `${nodeId}:back`, `${nodeId}:span`];
 }
+
+/**
+ * En stomträff får bara vinna om den syns framför mark/fasad
+ * och inte ligger bakom konstruktionsplanet.
+ */
+export function visibleStructureHit({
+    meshDistance,
+    planeDistance = Infinity,
+    occluderDistance = Infinity,
+    drawnOnTop = false
+} = {}) {
+    if (!Number.isFinite(meshDistance)) return false;
+    if (!drawnOnTop && Number.isFinite(occluderDistance) && meshDistance > occluderDistance + 0.03) {
+        return false;
+    }
+    if (Number.isFinite(planeDistance) && meshDistance > planeDistance + 0.4) {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Bara helt begravda delar, eller pålar, ritas genom marken.
+ * En pelare som reser sig från fundamentet ska djuptestas som vanligt.
+ */
+export function memberShowsThroughTerrain(aY, bY, surfaceA, surfaceB, isPile = false) {
+    const grade = Math.min(surfaceA, surfaceB) - 0.05;
+    if (Math.max(aY, bY) < grade) return true;
+    return !!isPile && Math.min(aY, bY) < grade;
+}

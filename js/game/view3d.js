@@ -17,7 +17,9 @@ import {
     clampDistance,
     overviewDistance,
     pairCutawayLayers,
-    nodeMeshIds
+    nodeMeshIds,
+    visibleStructureHit,
+    memberShowsThroughTerrain
 } from './coords3d.js';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -196,6 +198,13 @@ export class View3D {
         this.pointer.x = (screenX / w) * 2 - 1;
         this.pointer.y = -(screenY / h) * 2 + 1;
         this.raycaster.setFromCamera(this.pointer, this.camera);
+
+        const planeHit = this.raycaster.ray.intersectPlane(this.constructionPlane, this.hitPoint);
+        const planePoint = planeHit ? { x: this.hitPoint.x, y: this.hitPoint.y } : null;
+        const planeDistance = planeHit
+            ? this.camera.position.distanceTo(this.hitPoint)
+            : Infinity;
+
         const pickables = [];
         for (const mesh of this.nodeMeshes.values()) {
             if (mesh.visible) pickables.push(mesh);
@@ -204,12 +213,33 @@ export class View3D {
             if (mesh.visible) pickables.push(mesh);
         }
         const picked = this.raycaster.intersectObjects(pickables, false);
-        if (picked.length) {
-            return { x: picked[0].point.x, y: picked[0].point.y };
+
+        const occluders = [];
+        const collectMeshes = (group) => {
+            group.traverse((obj) => {
+                if (!obj.isMesh || !obj.visible) return;
+                const opacity = obj.material?.opacity;
+                if (obj.material?.transparent && opacity != null && opacity < 0.9) return;
+                occluders.push(obj);
+            });
+        };
+        collectMeshes(this.terrainGroup);
+        collectMeshes(this.facadeGroup);
+        const blocked = occluders.length ? this.raycaster.intersectObjects(occluders, false) : [];
+        const occluderDistance = blocked.length ? blocked[0].distance : Infinity;
+
+        for (const hit of picked) {
+            const drawnOnTop = hit.object.material?.depthTest === false;
+            if (visibleStructureHit({
+                meshDistance: hit.distance,
+                planeDistance,
+                occluderDistance,
+                drawnOnTop
+            })) {
+                return { x: hit.point.x, y: hit.point.y };
+            }
         }
-        const hit = this.raycaster.ray.intersectPlane(this.constructionPlane, this.hitPoint);
-        if (!hit) return null;
-        return { x: hit.x, y: hit.y };
+        return planePoint;
     }
 
     rebuildTerrain() {
@@ -672,7 +702,13 @@ export class View3D {
         mesh.material.opacity = back ? 0.92 : 1;
         const terrain = this.game.physics.terrain;
         const buried = terrain
-            ? Math.min(a.y, b.y) < Math.min(terrain.surfaceY(a.x), terrain.surfaceY(b.x)) - 0.05
+            ? memberShowsThroughTerrain(
+                a.y,
+                b.y,
+                terrain.surfaceY(a.x),
+                terrain.surfaceY(b.x),
+                !!member.material?.isPile
+            )
             : false;
         mesh.material.depthTest = !buried;
         mesh.renderOrder = buried ? 3 : 0;

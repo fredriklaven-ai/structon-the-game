@@ -16,7 +16,9 @@ import {
     clampDistance,
     overviewDistance,
     pairCutawayLayers,
-    nodeMeshIds
+    nodeMeshIds,
+    visibleStructureHit,
+    memberShowsThroughTerrain
 } from './coords3d.js';
 import { LEVELS } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
@@ -96,4 +98,41 @@ test('nodmesh-id matchar exakt, inte som prefix', () => {
     assert.deepEqual(ids, ['n12', 'n12:back', 'n12:span']);
     assert.equal(ids.includes('n1'), false);
     assert.equal('n12'.startsWith('n1'), true);
+});
+
+test('synlig stomme vinner bara framför mark och konstruktionsplan', () => {
+    assert.equal(visibleStructureHit({
+        meshDistance: 18,
+        planeDistance: 20,
+        occluderDistance: 22
+    }), true);
+    assert.equal(visibleStructureHit({
+        meshDistance: 24,
+        planeDistance: 20,
+        occluderDistance: Infinity
+    }), false);
+    assert.equal(visibleStructureHit({
+        meshDistance: 21,
+        planeDistance: 20,
+        occluderDistance: 16
+    }), false);
+    assert.equal(visibleStructureHit({
+        meshDistance: 18,
+        planeDistance: 20,
+        occluderDistance: 16,
+        drawnOnTop: true
+    }), true);
+    assert.equal(visibleStructureHit({
+        meshDistance: 24,
+        planeDistance: 20,
+        occluderDistance: 16,
+        drawnOnTop: true
+    }), false);
+});
+
+test('bara helt begravda delar eller pålar ritas genom marken', () => {
+    assert.equal(memberShowsThroughTerrain(-4, -1.2, 0, 0, false), true);
+    assert.equal(memberShowsThroughTerrain(-1.5, 4.2, 0, 0, false), false);
+    assert.equal(memberShowsThroughTerrain(0, -6, 0, 0, true), true);
+    assert.equal(memberShowsThroughTerrain(0.2, 6.4, 0, 0, false), false);
 });

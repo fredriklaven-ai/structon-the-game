@@ -43,10 +43,10 @@ export const ROADS = [
     { x1: -16, z1: 44, x2: -16, z2: 72 },
     // Stationsgatan längs stationens södra sida.
     { x1: -16, z1: 50, x2: 94, z2: 50 },
-    // Centralbron norr om Strömmen, öster om stationen.
-    { x1: 10, z1: 44, x2: 10, z2: 72 },
-    // Centralplan mot vattnet.
-    { x1: -16, z1: 44, x2: 10, z2: 44 },
+    // Gata öster om stationsplattformarna. Centralbron ligger kvar på x = 10.
+    { x1: 22, z1: 44, x2: 22, z2: 72 },
+    // Centralplan mot vattnet, fram till bron och plattformsgatan.
+    { x1: -16, z1: 44, x2: 22, z2: 44 },
     // Kungsholmen väster om vattnet.
     ...gridRoads([-104, -82, -60], [36, 58, 80]),
     // Gamla stan: kajgata mot slottet och en sydlig gränd. Broarna landar i kajgatan.

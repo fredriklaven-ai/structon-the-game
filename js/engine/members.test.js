@@ -16,6 +16,14 @@ test('pelare avvisas vid för stor lutning', () => {
     assert.equal(physics.members.length, 0);
 });
 
+test('pelare avvisas när lutningen ligger i z', () => {
+    const physics = new PhysicsEngine();
+    const a = physics.addNode(0, 0, true, null, 0);
+    const b = physics.addNode(0, 3, false, null, 3);
+    const result = physics.addMember(a, b, 'column_rc');
+    assert.equal(result.error, 'column_slope');
+});
+
 test('pelare tillåts nära lodlinjen', () => {
     const physics = new PhysicsEngine();
     const a = physics.addNode(0, 0, true);

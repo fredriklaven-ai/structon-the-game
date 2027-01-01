@@ -1,6 +1,6 @@
 # Structon The Game 🏗️
 
-> **Bygg höga byggnader, bemästra bärverksfysik och stå emot stormar, vindlaster, jordbävningar och jordskred!**
+> **Du är byggherren. Beställ, grunda och res konstruktioner i 3D – och stå till svars när lasterna kommer.**
 
 Spela spelet direkt i webbläsaren eller på mobilen:  
 👉 **[Spela Structon The Game Online](https://fredriklaven-ai.github.io/structon-the-game/)**
@@ -9,10 +9,12 @@ Spela spelet direkt i webbläsaren eller på mobilen:
 
 ## 🎮 Om spelet
 
-I **Structon The Game** agerar du chefsingenjör och bygger allt från små villor till storslagna skyskrapor, kontorstorn och flygplatsterminaler. Varje konstruktion utsätts för realistiska fysikaliska krafter och naturkatastrofer.
+I **Structon The Game** är du **byggherren** och fastighetsutvecklaren. Du köper en tomt, väljer användning, reser konstruktionen i 3D och får intäkt när huset klarar lasten. Billigare tomter har svårare mark, kortare tid och hårdare bygglov. Kampanjuppdragen finns kvar i menyn. Spelet är ett 3D-strategispel i webbläsaren (Three.js) med samma bärverksregler som tidigare: stomme, mark, laster, Hammurabi och besiktning.
 
 ### 🌟 Funktioner
-- **Realistisk 2D FEM / Bärverksmotor**: Beräknar spänningar (drag, tryck, knäckning) i realtid med färgkodad spännings-heatmap.
+- **3D-vy med Three.js**: Orbitkamera, skuggor, geologisk genomskärning och stommar med noder i x, y och z. Byggplanet flyttas i djupled med [ ] eller djupknapparna.
+- **Byggherrens strategi**: Budget, målhöjd, materialval, grundläggning och lastfall. Invigning kräver Hammurabi-intyg.
+- **Realistisk bärverksmotor**: 3D-fjäderverk med laster och stabilitet i x, y och z. Spänningar (drag, tryck, knäckning) visas i realtid med färgkodad heatmap.
 - **Flera Byggnadsmaterial**:
   - 🧱 **Platsgjuten betong**: Hög tryckhållfasthet för grundplattor och källare.
   - 🏢 **Armerad betong**: Tål både högt tryck och dragkrafter för pelare och bjälklag.
@@ -52,3 +54,5 @@ node server.js
 ```
 
 Öppna sedan `http://localhost:3000` i webbläsaren!
+
+Three.js (MIT) ligger i `js/vendor/` så spelet fungerar utan extra byggsteg och kan publiceras på GitHub Pages.

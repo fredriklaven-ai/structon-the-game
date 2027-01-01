@@ -35,6 +35,52 @@ function buildBracedVilla(physics, { fixedFootings = true } = {}) {
     return nodes;
 }
 
+/** Samma villa med bakre ram och djupstag så 3D-vind kan tas upp. */
+function buildBracedVilla3D(physics, { fixedFootings = true, depth = 4 } = {}) {
+    const xs = [-3.5, 0, 3.5];
+    const ys = [0, 3.2, 6.4];
+    const zs = [0, depth];
+    const nodes = new Map();
+    for (const x of xs) {
+        for (const y of ys) {
+            for (const z of zs) {
+                const fixed = fixedFootings && y === 0;
+                nodes.set(`${x},${y},${z}`, physics.addNode(x, y, fixed, null, z));
+            }
+        }
+    }
+    const n = (x, y, z = 0) => nodes.get(`${x},${y},${z}`);
+
+    for (const z of zs) {
+        for (const x of xs) {
+            physics.addMember(n(x, 0, z), n(x, 3.2, z), 'column_wood');
+            physics.addMember(n(x, 3.2, z), n(x, 6.4, z), 'column_wood');
+        }
+        for (const y of [3.2, 6.4]) {
+            physics.addMember(n(-3.5, y, z), n(0, y, z), 'wood');
+            physics.addMember(n(0, y, z), n(3.5, y, z), 'wood');
+        }
+        physics.addMember(n(-3.5, 0, z), n(0, 3.2, z), 'strut_wood');
+        physics.addMember(n(3.5, 0, z), n(0, 3.2, z), 'strut_wood');
+        physics.addMember(n(-3.5, 3.2, z), n(0, 6.4, z), 'strut_wood');
+        physics.addMember(n(3.5, 3.2, z), n(0, 6.4, z), 'strut_wood');
+    }
+    for (const x of xs) {
+        for (const y of ys) {
+            physics.addMember(n(x, y, 0), n(x, y, depth), 'wood');
+        }
+    }
+    for (const x of [-3.5, 3.5]) {
+        physics.addMember(n(x, 0, 0), n(x, 3.2, depth), 'strut_wood');
+        physics.addMember(n(x, 0, depth), n(x, 3.2, 0), 'strut_wood');
+        physics.addMember(n(x, 3.2, 0), n(x, 6.4, depth), 'strut_wood');
+        physics.addMember(n(x, 3.2, depth), n(x, 6.4, 0), 'strut_wood');
+    }
+    physics.addMember(n(-3.5, 6.4, 0), n(3.5, 6.4, depth), 'strut_wood');
+    physics.addMember(n(-3.5, 6.4, depth), n(3.5, 6.4, 0), 'strut_wood');
+    return nodes;
+}
+
 function simulate(physics, env, seconds, dt = 0.05) {
     for (let t = 0; t < seconds; t += dt) {
         physics.step(dt, env);
@@ -66,12 +112,16 @@ test('avstyvad L1-villa klarar höststorm (14 m/s) utan brott', () => {
     const physics = new PhysicsEngine();
     const env = new EnvironmentEngine();
     env.setDisasterLevels({ wind: 14, rain: 0.3, earthquake: 0, landslide: false });
-    buildBracedVilla(physics, { fixedFootings: true });
+    buildBracedVilla3D(physics, { fixedFootings: true });
     simulate(physics, env, 8);
     assert.equal(physics.stats.brokenMembersCount, 0);
     assert.ok(
         physics.stats.maxStressRatio < 0.85,
         `maxStressRatio=${physics.stats.maxStressRatio}`
+    );
+    assert.ok(
+        physics.stats.buildingHeight >= 6.0,
+        `höjden ska hållas, blev ${physics.stats.buildingHeight}`
     );
 });
 
@@ -83,17 +133,17 @@ test('Coulomb-markfriktion begränsar glidning; fasta upplag står still', () =>
     envLoose.setDisasterLevels({ wind: 14, rain: 0, earthquake: 0, landslide: false });
     envFixed.setDisasterLevels({ wind: 14, rain: 0, earthquake: 0, landslide: false });
 
-    buildBracedVilla(loose, { fixedFootings: false });
-    buildBracedVilla(fixed, { fixedFootings: true });
-    for (const n of loose.nodes) n._ix = n.x;
-    for (const n of fixed.nodes) n._ix = n.x;
+    buildBracedVilla3D(loose, { fixedFootings: false });
+    buildBracedVilla3D(fixed, { fixedFootings: true });
+    for (const n of loose.nodes) { n._ix = n.x; n._iz = n.z || 0; }
+    for (const n of fixed.nodes) { n._ix = n.x; n._iz = n.z || 0; }
 
     simulate(loose, envLoose, 8);
     simulate(fixed, envFixed, 8);
 
     const footDrift = (engine) =>
         Math.max(
-            ...engine.nodes.filter((n) => n.y < 1).map((n) => Math.abs(n.x - n._ix))
+            ...engine.nodes.filter((n) => n.initialY < 1).map((n) => Math.hypot(n.x - n._ix, (n.z || 0) - (n._iz || 0)))
         );
 
     // Statisk markfriktion (från main) ska hålla även lösa fötter inom rimlig drift

@@ -25,6 +25,9 @@ export class EnvironmentEngine {
         // Markrörelser för rendering och seismograf
         this.groundOffsetX = 0;
         this.groundOffsetY = 0;
+        this.groundOffsetZ = 0;
+        this.windDirX = 0.86;
+        this.windDirZ = 0.51;
         this.seismicWaveHistory = new Array(100).fill(0);
 
         // Partikelsystem för regn och vindstråk
@@ -52,6 +55,9 @@ export class EnvironmentEngine {
         this.lightningFlash = 0;
         this.groundOffsetX = 0;
         this.groundOffsetY = 0;
+        this.groundOffsetZ = 0;
+        this.windDirX = 0.86;
+        this.windDirZ = 0.51;
         this.seismicWaveHistory.fill(0);
         this.rainDrops = [];
         this.windStreaks = [];
@@ -85,6 +91,8 @@ export class EnvironmentEngine {
 
             this.groundOffsetX = waveX * ampX;
             this.groundOffsetY = waveY * ampY;
+            this.groundOffsetZ = (Math.sin(this.time * freq1 * 0.85 + 0.7) * 0.65
+                + Math.cos(this.time * freq2 * 1.15) * 0.35) * ampX;
 
             // Uppdatera seismograf
             this.seismicWaveHistory.shift();
@@ -96,6 +104,7 @@ export class EnvironmentEngine {
         } else {
             this.groundOffsetX *= 0.85;
             this.groundOffsetY *= 0.85;
+            this.groundOffsetZ *= 0.85;
             this.seismicWaveHistory.shift();
             this.seismicWaveHistory.push(0);
         }
@@ -190,19 +199,20 @@ export class EnvironmentEngine {
         const gustFactor = 1.0 + Math.sin(this.time * 2.5) * this.windGusts * 0.4 + Math.sin(this.time * 6.2) * this.windGusts * 0.2;
 
         if (this.windSpeed > 0) {
-            for (const n of nodes) {
-                if (n.y > 0) {
-                    const heightFactor = 1.0 + 0.28 * Math.log(1 + Math.max(0, n.y) / 8.0);
-                    const localWindSpeed = this.windSpeed * heightFactor * gustFactor;
-                    const dynamicPressure = 0.5 * 1.25 * localWindSpeed * localWindSpeed; // N/m²
+            const elevated = nodes.filter(n => n.y > 0);
+            for (const n of elevated) {
+                const heightFactor = 1.0 + 0.28 * Math.log(1 + Math.max(0, n.y) / 8.0);
+                const localWindSpeed = this.windSpeed * heightFactor * gustFactor;
+                const dynamicPressure = 0.5 * 1.25 * localWindSpeed * localWindSpeed; // N/m²
 
-                    // Vindfångsarea per nod (baserat på anslutna element och våningshöjd)
-                    const tributaryArea = 1.8 * 1.5; // Ca 2.7 m² yta per nod
-                    const dragCoeff = 1.2; // Aerodynamisk formfaktor för rätblock
+                // Vindfångsarea per nod. I djupled delar noder på samma x,y fasadytan.
+                const twins = elevated.filter(o => Math.hypot(o.x - n.x, o.y - n.y) < 0.45).length;
+                const tributaryArea = (1.8 * 1.5) / Math.max(1, twins);
+                const dragCoeff = 1.2; // Aerodynamisk formfaktor för rätblock
 
-                    const fWind = dynamicPressure * tributaryArea * dragCoeff;
-                    n.fx += fWind;
-                }
+                const fWind = dynamicPressure * tributaryArea * dragCoeff;
+                n.fx += fWind * this.windDirX;
+                n.fz = (n.fz || 0) + fWind * this.windDirZ;
             }
         }
 
@@ -211,11 +221,11 @@ export class EnvironmentEngine {
             for (const m of members) {
                 if (m.isBroken) continue;
                 const dy = Math.abs(m.nodeB.y - m.nodeA.y);
-                const dx = Math.abs(m.nodeB.x - m.nodeA.x);
-                if (dy < 0.3 && dx > 0.5) { // Horisontellt element / bjälklag / tak
+                const horiz = Math.hypot(m.nodeB.x - m.nodeA.x, (m.nodeB.z || 0) - (m.nodeA.z || 0));
+                if (dy < 0.3 && horiz > 0.5) { // Horisontellt element / bjälklag / tak
                     // Regnvattenansamling
                     const rainLoadPerMeter = this.rainIntensity * 350; // N/m
-                    const totalRainLoad = rainLoadPerMeter * dx;
+                    const totalRainLoad = rainLoadPerMeter * horiz;
                     m.nodeA.fy -= totalRainLoad * 0.5;
                     m.nodeB.fy -= totalRainLoad * 0.5;
                 }
@@ -231,6 +241,7 @@ export class EnvironmentEngine {
                 if (onGround) {
                     n.x = n.initialX + this.groundOffsetX;
                     n.y = n.initialY + this.groundOffsetY;
+                    n.z = (n.initialZ || 0) + this.groundOffsetZ;
                 }
             }
         }

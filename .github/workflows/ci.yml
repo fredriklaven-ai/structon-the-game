@@ -29,7 +29,7 @@ jobs:
       - name: Syntax-check all ES modules
         run: |
           set -e
-          for f in $(find js server.js -name '*.js'); do
+          for f in $(find js server.js -name '*.js' ! -path 'js/vendor/*'); do
             node --check --input-type=module < "$f"
             echo "OK  $f"
           done

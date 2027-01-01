@@ -1,6 +1,7 @@
 /**
- * STRUCTON THE GAME - Fysik- och Bärverksmotor (2D FEM / Spring-Damper & Beam Mechanics)
- * Beräknar spänningar, deformationer, knäckning, markinteraktion och brott.
+ * STRUCTON THE GAME - Fysik- och Bärverksmotor (3D fjäderverk)
+ * Noder och element lever i x, y och z. Beräknar spänningar, deformationer,
+ * knäckning, markinteraktion och brott i tre dimensioner.
  */
 
 import { MATERIALS, getSoil } from './materials.js';
@@ -31,6 +32,7 @@ export class PhysicsEngine {
             buildingHeight: 0,
             peakWorldY: 0,
             buildingWidth: 0,
+            buildingDepth: 0,
             totalCost: 0
         };
 
@@ -52,6 +54,7 @@ export class PhysicsEngine {
             buildingHeight: 0,
             peakWorldY: 0,
             buildingWidth: 0,
+            buildingDepth: 0,
             totalCost: 0
         };
     }
@@ -60,13 +63,17 @@ export class PhysicsEngine {
         for (const n of this.nodes) {
             n.x = n.initialX;
             n.y = n.initialY;
+            n.z = n.initialZ;
             n.vx = 0;
             n.vy = 0;
+            n.vz = 0;
             n.fx = 0;
             n.fy = 0;
+            n.fz = 0;
             n.fixed = n.initialFixed;
             n.isBedrockPinned = n.initialBedrockPinned;
             n.groundGripX = undefined;
+            n.groundGripZ = undefined;
         }
         for (const m of this.members) {
             m.isBroken = false;
@@ -84,18 +91,22 @@ export class PhysicsEngine {
         this.calculateStats();
     }
 
-    addNode(x, y, isFixed = false, soilType = null) {
+    addNode(x, y, isFixed = false, soilType = null, z = 0) {
         const id = 'node_' + Math.random().toString(36).substr(2, 9);
         const node = {
             id,
             x,
             y,
+            z,
             initialX: x,
             initialY: y,
+            initialZ: z,
             vx: 0,
             vy: 0,
+            vz: 0,
             fx: 0,
             fy: 0,
+            fz: 0,
             mass: 50, // Grundmassa i kg
             fixed: isFixed,
             initialFixed: isFixed,
@@ -110,11 +121,13 @@ export class PhysicsEngine {
         return node;
     }
 
-    findNearestNode(x, y, maxDistance = 0.8) {
+    findNearestNode(x, y, maxDistance = 0.8, z = null) {
         let nearest = null;
         let minDist = maxDistance;
         for (const n of this.nodes) {
-            const d = Math.hypot(n.x - x, n.y - y);
+            const d = z == null
+                ? Math.hypot(n.x - x, n.y - y)
+                : Math.hypot(n.x - x, n.y - y, (n.z || 0) - z);
             if (d < minDist) {
                 minDist = d;
                 nearest = n;
@@ -136,13 +149,14 @@ export class PhysicsEngine {
         const material = MATERIALS[materialKey] || MATERIALS.wood;
         const dx = nodeB.x - nodeA.x;
         const dy = nodeB.y - nodeA.y;
-        const length = Math.hypot(dx, dy);
+        const dz = (nodeB.z || 0) - (nodeA.z || 0);
+        const length = Math.hypot(dx, dy, dz);
 
         if (length < 0.2) return null; // För kort
 
-        // Pelare: kräver huvudsakligen vertikal riktning
+        // Pelare: kräver huvudsakligen vertikal riktning i 3D
         if (material.isColumn) {
-            const slopeFromVertical = Math.abs(Math.atan2(Math.abs(dx), Math.abs(dy))) * 180 / Math.PI;
+            const slopeFromVertical = Math.abs(Math.atan2(Math.hypot(dx, dz), Math.abs(dy))) * 180 / Math.PI;
             const maxSlope = material.maxSlopeDeg ?? 15;
             if (slopeFromVertical > maxSlope) {
                 return { error: 'column_slope', slopeFromVertical, maxSlope, material };
@@ -270,7 +284,7 @@ export class PhysicsEngine {
         const terrain = this.terrain;
         const nA = member.nodeA;
         const nB = member.nodeB;
-        const len = Math.hypot(nB.x - nA.x, nB.y - nA.y);
+        const len = Math.hypot(nB.x - nA.x, nB.y - nA.y, (nB.z || 0) - (nA.z || 0));
         if (len < 0.05) return 0;
         const samples = 12;
         let embed = 0;
@@ -438,6 +452,7 @@ export class PhysicsEngine {
             for (const n of this.nodes) {
                 n.fx = 0;
                 n.fy = n.mass * this.gravity;
+                n.fz = 0;
 
                 // Markreaktion, klyftor, vatten, tunnlar och berg
                 if (!n.fixed) {
@@ -459,7 +474,8 @@ export class PhysicsEngine {
 
                 const dx = nB.x - nA.x;
                 const dy = nB.y - nA.y;
-                const dist = Math.hypot(dx, dy);
+                const dz = (nB.z || 0) - (nA.z || 0);
+                const dist = Math.hypot(dx, dy, dz);
 
                 if (dist < 1e-6) continue;
 
@@ -476,9 +492,11 @@ export class PhysicsEngine {
                 // Relativ hastighet för strukturdämpning (viskös dämpning för att dämpa svängningar)
                 const rvx = nB.vx - nA.vx;
                 const rvy = nB.vy - nA.vy;
+                const rvz = (nB.vz || 0) - (nA.vz || 0);
                 const dirX = dx / dist;
                 const dirY = dy / dist;
-                const relVelNormal = rvx * dirX + rvy * dirY;
+                const dirZ = dz / dist;
+                const relVelNormal = rvx * dirX + rvy * dirY + rvz * dirZ;
 
                 // Starkare dämpning håller explicita steg stabila nära styvhetsgränsen
                 const cDamping = 0.12 * 2 * Math.sqrt(kSim * Math.max(25, (nA.mass + nB.mass) * 0.5));
@@ -566,14 +584,17 @@ export class PhysicsEngine {
                 // Applicera krafter på noder
                 const fx = totalForce * dirX;
                 const fy = totalForce * dirY;
+                const fz = totalForce * dirZ;
 
                 if (!nA.fixed) {
                     nA.fx += fx;
                     nA.fy += fy;
+                    nA.fz += fz;
                 }
                 if (!nB.fixed) {
                     nB.fx -= fx;
                     nB.fy -= fy;
+                    nB.fz -= fz;
                 }
 
                 if (m.material.isFrictionPile) {
@@ -586,21 +607,26 @@ export class PhysicsEngine {
                 if (n.fixed) {
                     n.vx = 0;
                     n.vy = 0;
+                    n.vz = 0;
                     continue;
                 }
 
                 const ax = n.fx / n.mass;
                 const ay = n.fy / n.mass;
+                const az = n.fz / n.mass;
 
                 n.vx += ax * effectiveDt;
                 n.vy += ay * effectiveDt;
+                n.vz += az * effectiveDt;
 
                 // Global luftmotstånd
                 n.vx *= 0.9992;
                 n.vy *= 0.9992;
+                n.vz *= 0.9992;
 
                 n.x += n.vx * effectiveDt;
                 n.y += n.vy * effectiveDt;
+                n.z += n.vz * effectiveDt;
 
                 // Djupaste tillåtna fall (klyfta / tunnel / spricka)
                 if (n.y < -45) {
@@ -633,6 +659,7 @@ export class PhysicsEngine {
                 n.vy *= 0.7;
             } else {
                 n.groundGripX = undefined;
+                n.groundGripZ = undefined;
             }
             return;
         }
@@ -644,11 +671,14 @@ export class PhysicsEngine {
             n.fy += n.mass * 7.4; // flytkraft mot tyngdkraften
             n.vx *= 0.92;
             n.vy *= 0.88;
+            n.vz *= 0.92;
             n.fx -= n.vx * 180;
+            n.fz -= n.vz * 180;
         }
 
         if (cls === 'tunnel') {
             n.groundGripX = undefined;
+            n.groundGripZ = undefined;
             const tunnel = terrain.getTunnelAt(n.x, n.y);
             if (tunnel) {
                 const floor = terrain.tunnelFloorY(tunnel, n.x);
@@ -662,6 +692,7 @@ export class PhysicsEngine {
 
         if (cls === 'crack') {
             n.groundGripX = undefined;
+            n.groundGripZ = undefined;
             return;
         }
 
@@ -683,6 +714,7 @@ export class PhysicsEngine {
             }
         } else {
             n.groundGripX = undefined;
+            n.groundGripZ = undefined;
         }
     }
 
@@ -696,25 +728,37 @@ export class PhysicsEngine {
     _applyGroundFriction(n, fNormal, soil) {
         if (!(fNormal > 0)) {
             n.groundGripX = undefined;
+            n.groundGripZ = undefined;
             return;
         }
         if (n.groundGripX === undefined || n.groundGripX === null) {
             n.groundGripX = n.x;
+        }
+        if (n.groundGripZ === undefined || n.groundGripZ === null) {
+            n.groundGripZ = n.z || 0;
         }
         const stiffness = soil ? soil.stiffness : 1.0;
         // Fastare jord greppar hårdare; blöt lös lera greppar minst.
         const grip = 0.75 + 0.85 * stiffness;          // ~0.94 (blöt lera) .. ~1.6 (morän/berg)
         const capFriction = grip * fNormal;
         const kLat = 450000 * stiffness;               // sidostyvhet från jord/grundinbäddning
-        const stick = -kLat * (n.x - n.groundGripX);   // statisk återföring mot greppunkten
-        const damp = -n.vx * (fNormal * 0.15 + 200);   // viskös dämpning tar bort svaj
-        let f = stick + damp;
-        if (Math.abs(f) > capFriction) {
-            // Friktionskapaciteten översläpps: begränsa kraften och låt greppunkten glida med.
-            f = Math.sign(f) * capFriction;
-            n.groundGripX = n.x + f / kLat;
+        const axisForce = (pos, gripPos, vel) => {
+            const stick = -kLat * (pos - gripPos);
+            const damp = -vel * (fNormal * 0.15 + 200);
+            return stick + damp;
+        };
+        let fx = axisForce(n.x, n.groundGripX, n.vx);
+        let fz = axisForce(n.z || 0, n.groundGripZ, n.vz || 0);
+        const mag = Math.hypot(fx, fz);
+        if (mag > capFriction && mag > 1e-9) {
+            const scale = capFriction / mag;
+            fx *= scale;
+            fz *= scale;
+            n.groundGripX = n.x + fx / kLat;
+            n.groundGripZ = (n.z || 0) + fz / kLat;
         }
-        n.fx += f;
+        n.fx += fx;
+        n.fz += fz;
     }
 
     evaluateTunnelRoofLoads() {
@@ -764,14 +808,17 @@ export class PhysicsEngine {
         // Skapa skräp / rasmassa som faller
         const midX = (member.nodeA.x + member.nodeB.x) / 2;
         const midY = (member.nodeA.y + member.nodeB.y) / 2;
+        const midZ = ((member.nodeA.z || 0) + (member.nodeB.z || 0)) / 2;
         const length = member.restLength;
         const angle = Math.atan2(member.nodeB.y - member.nodeA.y, member.nodeB.x - member.nodeA.x);
 
         this.debris.push({
             x: midX,
             y: midY,
+            z: midZ,
             vx: (Math.random() - 0.5) * 3 + (member.nodeA.vx + member.nodeB.vx) * 0.4,
             vy: Math.random() * 2 + (member.nodeA.vy + member.nodeB.vy) * 0.4,
+            vz: (Math.random() - 0.5) * 3 + ((member.nodeA.vz || 0) + (member.nodeB.vz || 0)) * 0.4,
             angle: angle,
             vAngle: (Math.random() - 0.5) * 6,
             length: length,
@@ -784,8 +831,10 @@ export class PhysicsEngine {
             this.particles.push({
                 x: midX + (Math.random() - 0.5) * length * 0.5,
                 y: midY + (Math.random() - 0.5) * 0.5,
+                z: midZ + (Math.random() - 0.5) * 0.5,
                 vx: (Math.random() - 0.5) * 8,
                 vy: (Math.random() - 0.2) * 8,
+                vz: (Math.random() - 0.5) * 8,
                 size: Math.random() * 0.25 + 0.08,
                 color: member.material.color,
                 alpha: 1.0,
@@ -806,6 +855,7 @@ export class PhysicsEngine {
             d.vy += this.gravity * dt;
             d.x += d.vx * dt;
             d.y += d.vy * dt;
+            d.z = (d.z || 0) + (d.vz || 0) * dt;
             d.angle += d.vAngle * dt;
             d.life -= dt;
 
@@ -828,6 +878,7 @@ export class PhysicsEngine {
             const p = this.particles[i];
             p.x += p.vx * dt;
             p.y += p.vy * dt;
+            p.z = (p.z || 0) + (p.vz || 0) * dt;
             p.vy += (p.type === 'spark' ? this.gravity * 0.5 : -1.5) * dt;
             p.life -= dt;
             p.alpha = Math.max(0, p.life);
@@ -847,6 +898,8 @@ export class PhysicsEngine {
         let maxHeightAboveGround = 0;
         let minX = Infinity;
         let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
         let maxSway = 0;
 
         for (const m of this.members) {
@@ -864,12 +917,15 @@ export class PhysicsEngine {
             if (n.y > maxY) maxY = n.y;
             if (n.x < minX) minX = n.x;
             if (n.x > maxX) maxX = n.x;
+            const nz = n.z || 0;
+            if (nz < minZ) minZ = nz;
+            if (nz > maxZ) maxZ = nz;
 
             const ground = this.terrain ? this.terrain.surfaceY(n.x) : 0;
             const heightAboveGround = n.y - ground;
             if (heightAboveGround > maxHeightAboveGround) maxHeightAboveGround = heightAboveGround;
 
-            const sway = Math.abs(n.x - n.initialX);
+            const sway = Math.hypot(n.x - n.initialX, nz - (n.initialZ || 0));
             if (sway > maxSway) maxSway = sway;
         }
 
@@ -880,18 +936,20 @@ export class PhysicsEngine {
         this.stats.buildingHeight = Math.max(0, parseFloat(maxHeightAboveGround.toFixed(1)));
         this.stats.peakWorldY = Number.isFinite(maxY) ? maxY : 0;
         this.stats.buildingWidth = minX < maxX ? parseFloat((maxX - minX).toFixed(1)) : 0;
+        this.stats.buildingDepth = minZ < maxZ ? parseFloat((maxZ - minZ).toFixed(1)) : 0;
         this.stats.maxTopSway = parseFloat(maxSway.toFixed(2));
     }
 
     _memberAngleDeg(member) {
         const dx = member.nodeB.x - member.nodeA.x;
         const dy = member.nodeB.y - member.nodeA.y;
-        return Math.abs(Math.atan2(dy, dx) * 180 / Math.PI);
+        const dz = (member.nodeB.z || 0) - (member.nodeA.z || 0);
+        return Math.abs(Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI);
     }
 
     _memberConnects(member, nodeP, nodeQ, tol = 0.65) {
         const ends = [member.nodeA, member.nodeB];
-        const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < tol;
+        const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0)) < tol;
         return (near(ends[0], nodeP) && near(ends[1], nodeQ)) ||
             (near(ends[1], nodeP) && near(ends[0], nodeQ));
     }
@@ -939,6 +997,7 @@ export class PhysicsEngine {
 
                 const leftX = Math.min(bLeft.x, tLeft.x);
                 const rightX = Math.max(bRight.x, tRight.x);
+                const zs = [bLeft, bRight, tLeft, tRight].map(n => n.z || 0);
                 rooms.push({
                     bottomA: bLeft,
                     bottomB: bRight,
@@ -946,10 +1005,54 @@ export class PhysicsEngine {
                     topB: tRight,
                     leftX,
                     rightX,
+                    minZ: Math.min(...zs),
+                    maxZ: Math.max(...zs),
                     bottomY: Math.min(bLeft.y, bRight.y),
                     topY: Math.max(tLeft.y, tRight.y),
                     floorLevel: Math.round(bottomY / 3.2),
                     width: rightX - leftX,
+                    height: topY - bottomY
+                });
+            }
+        }
+
+        // Samma fack längs z så sidoväggar i en 3D-volym också blir rum
+        for (const bottom of horiz) {
+            for (const top of horiz) {
+                if (bottom === top) continue;
+
+                const bNear = (bottom.nodeA.z || 0) <= (bottom.nodeB.z || 0) ? bottom.nodeA : bottom.nodeB;
+                const bFar = bNear === bottom.nodeA ? bottom.nodeB : bottom.nodeA;
+                const tNear = (top.nodeA.z || 0) <= (top.nodeB.z || 0) ? top.nodeA : top.nodeB;
+                const tFar = tNear === top.nodeA ? top.nodeB : top.nodeA;
+
+                const bottomY = (bNear.y + bFar.y) / 2;
+                const topY = (tNear.y + tFar.y) / 2;
+                const dy = topY - bottomY;
+                if (dy <= 1.6 || dy >= 6.5) continue;
+
+                const overlapNear = Math.max(bNear.z || 0, tNear.z || 0);
+                const overlapFar = Math.min(bFar.z || 0, tFar.z || 0);
+                if (overlapFar - overlapNear < 1.2) continue;
+
+                const nearCol = vert.find(v => this._memberConnects(v, bNear, tNear));
+                const farCol = vert.find(v => this._memberConnects(v, bFar, tFar));
+                if (!nearCol || !farCol) continue;
+
+                const xs = [bNear, bFar, tNear, tFar].map(n => n.x);
+                rooms.push({
+                    bottomA: bNear,
+                    bottomB: bFar,
+                    topA: tNear,
+                    topB: tFar,
+                    leftX: Math.min(...xs),
+                    rightX: Math.max(...xs),
+                    minZ: Math.min(bNear.z || 0, tNear.z || 0),
+                    maxZ: Math.max(bFar.z || 0, tFar.z || 0),
+                    bottomY: Math.min(bNear.y, bFar.y),
+                    topY: Math.max(tNear.y, tFar.y),
+                    floorLevel: Math.round(bottomY / 3.2),
+                    width: Math.max(...xs) - Math.min(...xs),
                     height: topY - bottomY
                 });
             }
@@ -961,6 +1064,8 @@ export class PhysicsEngine {
             const dup = unique.find(u =>
                 Math.abs(u.leftX - room.leftX) < 0.3 &&
                 Math.abs(u.rightX - room.rightX) < 0.3 &&
+                Math.abs((u.minZ || 0) - (room.minZ || 0)) < 0.3 &&
+                Math.abs((u.maxZ || 0) - (room.maxZ || 0)) < 0.3 &&
                 Math.abs(u.bottomY - room.bottomY) < 0.3 &&
                 Math.abs(u.topY - room.topY) < 0.3
             );
@@ -982,12 +1087,15 @@ export class PhysicsEngine {
         if (active.length < 3) return [];
 
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        let minZ = Infinity, maxZ = -Infinity;
         for (const m of active) {
             for (const n of [m.nodeA, m.nodeB]) {
                 minX = Math.min(minX, n.x);
                 maxX = Math.max(maxX, n.x);
                 minY = Math.min(minY, n.y);
                 maxY = Math.max(maxY, n.y);
+                minZ = Math.min(minZ, n.z || 0);
+                maxZ = Math.max(maxZ, n.z || 0);
             }
         }
         const width = maxX - minX;
@@ -1004,6 +1112,8 @@ export class PhysicsEngine {
                 bays.push({
                     leftX: minX,
                     rightX: maxX,
+                    minZ,
+                    maxZ,
                     bottomY: y,
                     topY: next,
                     floorLevel: floor,
@@ -1025,6 +1135,8 @@ export class PhysicsEngine {
         let rooms = this.detectRooms();
         if (!rooms.length) {
             rooms = this.detectEnvelopeBays();
+        } else {
+            rooms = this._volumeFacadeBays(rooms);
         }
         rooms.sort((a, b) => {
             if (a.floorLevel !== b.floorLevel) return a.floorLevel - b.floorLevel;
@@ -1035,5 +1147,47 @@ export class PhysicsEngine {
             mountIndex: index,
             style: styleHint
         }));
+    }
+
+    /**
+     * Slår ihop fram- och bakfack på samma våning så fasaden blir en volym.
+     * Sidofack längs z ritas inte som egna x-vända lådor.
+     */
+    _volumeFacadeBays(rooms) {
+        const fronts = rooms.filter(room => (room.rightX - room.leftX) >= 1.2);
+        const source = fronts.length ? fronts : rooms;
+        const merged = [];
+        const overlaps = (a, b) =>
+            a.floorLevel === b.floorLevel &&
+            Math.abs(a.bottomY - b.bottomY) < 0.45 &&
+            Math.abs(a.topY - b.topY) < 0.45 &&
+            Math.min(a.rightX, b.rightX) - Math.max(a.leftX, b.leftX) > 0.6;
+        const absorb = (bay, room) => {
+            bay.leftX = Math.min(bay.leftX, room.leftX);
+            bay.rightX = Math.max(bay.rightX, room.rightX);
+            bay.minZ = Math.min(bay.minZ ?? 0, room.minZ ?? 0);
+            bay.maxZ = Math.max(bay.maxZ ?? 0, room.maxZ ?? 0);
+            bay.bottomY = Math.min(bay.bottomY, room.bottomY);
+            bay.topY = Math.max(bay.topY, room.topY);
+            bay.width = bay.rightX - bay.leftX;
+        };
+        for (const room of source) {
+            const hits = merged.filter(bay => overlaps(bay, room));
+            if (!hits.length) {
+                merged.push({
+                    ...room,
+                    minZ: room.minZ ?? 0,
+                    maxZ: room.maxZ ?? 0
+                });
+                continue;
+            }
+            const target = hits[0];
+            absorb(target, room);
+            for (const extra of hits.slice(1)) {
+                absorb(target, extra);
+                merged.splice(merged.indexOf(extra), 1);
+            }
+        }
+        return merged;
     }
 }

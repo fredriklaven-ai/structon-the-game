@@ -10,7 +10,13 @@ export class UIManager {
     constructor(game, canvas) {
         this.game = game;
         this.canvas = canvas;
-        this.ctx = canvas.getContext('2d');
+        this.view3d = game?.view3d || null;
+        this.ctx = null;
+        try {
+            this.ctx = canvas.getContext('2d');
+        } catch (e) {
+            this.ctx = null;
+        }
 
         // Kamera & Vy
         this.zoom = 24;          // Pixlar per meter
@@ -24,6 +30,7 @@ export class UIManager {
         this.selectedMaterial = 'wood'; // vald materialnyckel
         this.gridSize = 1.0;            // Snäppraster i meter (1m)
         this.snapRadius = 0.6;          // m
+        this.buildZ = 0;                // Aktivt byggplan i djupled
         this.isHeatmapActive = true;    // Spänningskarta aktiverad
 
         // Interaktionstillstånd (Mus & Touch)
@@ -44,6 +51,7 @@ export class UIManager {
         this.touchPoints = new Map();
         this.initialPinchDist = 0;
         this.initialZoom = this.zoom;
+        this.initialDistance = this.zoom;
         this.lastPinchMidpoint = null;
         this.isTwoFingerGesture = false;
 
@@ -57,14 +65,28 @@ export class UIManager {
         this.observeChrome();
     }
 
+    attachView3D(view3d) {
+        this.view3d = view3d;
+        this.ctx = null;
+        this.view3d?.setBuildZ?.(this.buildZ);
+        this.initDPI();
+        this.updateBuildZHud();
+    }
+
     initDPI() {
         const dpr = window.devicePixelRatio || 1;
         const rect = this.canvas.getBoundingClientRect();
+        this.displayWidth = rect.width;
+        this.displayHeight = rect.height;
+        if (this.view3d) {
+            this.view3d.resize();
+            this.layoutChrome();
+            return;
+        }
+        if (!this.ctx) return;
         this.canvas.width = rect.width * dpr;
         this.canvas.height = rect.height * dpr;
         this.ctx.scale(dpr, dpr);
-        this.displayWidth = rect.width;
-        this.displayHeight = rect.height;
         this.layoutChrome();
 
         // Centrera kameran på markytan
@@ -75,9 +97,10 @@ export class UIManager {
     }
 
     screenToWorld(screenX, screenY) {
+        if (this.view3d) return this.view3d.screenToWorld(screenX, screenY);
         const wx = (screenX - this.panX) / this.zoom;
         const wy = (this.panY - screenY) / this.zoom; // Invertera Y för koordinater uppåt
-        return { x: wx, y: wy };
+        return { x: wx, y: wy, z: 0 };
     }
 
     worldToScreen(worldX, worldY) {
@@ -87,10 +110,34 @@ export class UIManager {
     }
 
     snapToGrid(pos) {
+        const z = pos.z != null ? pos.z : this.buildZ;
         return {
             x: Math.round(pos.x / this.gridSize) * this.gridSize,
-            y: Math.round(pos.y / this.gridSize) * this.gridSize
+            y: Math.round(pos.y / this.gridSize) * this.gridSize,
+            z: Math.round(z / this.gridSize) * this.gridSize
         };
+    }
+
+    nearestNodeAt(world, maxDistance = this.snapRadius) {
+        if (!world) return null;
+        const z = this.view3d ? (world.z ?? this.buildZ) : null;
+        return this.game.physics.findNearestNode(world.x, world.y, maxDistance, z);
+    }
+
+    setBuildZ(z) {
+        const snapped = Math.round((Number(z) || 0) / this.gridSize) * this.gridSize;
+        this.buildZ = this.view3d?.setBuildZ ? this.view3d.setBuildZ(snapped) : snapped;
+        this.updateBuildZHud();
+        return this.buildZ;
+    }
+
+    nudgeBuildZ(delta) {
+        return this.setBuildZ(this.buildZ + delta);
+    }
+
+    updateBuildZHud() {
+        const el = document.getElementById('hud-build-z');
+        if (el) el.textContent = `${this.buildZ.toFixed(0)} m`;
     }
 
     initEvents() {
@@ -116,6 +163,10 @@ export class UIManager {
             const worldBefore = this.screenToWorld(mouseScreen.x, mouseScreen.y);
 
             const zoomDelta = e.deltaY < 0 ? 1.15 : 0.85;
+            if (this.view3d) {
+                this.view3d.zoomBy(zoomDelta);
+                return;
+            }
             const newZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * zoomDelta));
 
             // Zooma mot muspekaren
@@ -138,6 +189,12 @@ export class UIManager {
             } else if (e.key === '0') {
                 e.preventDefault();
                 this.fitOverview();
+            } else if (e.key === '[' || e.key === 'PageDown') {
+                e.preventDefault();
+                this.nudgeBuildZ(-this.gridSize);
+            } else if (e.key === ']' || e.key === 'PageUp') {
+                e.preventDefault();
+                this.nudgeBuildZ(this.gridSize);
             }
         });
     }
@@ -165,6 +222,10 @@ export class UIManager {
     }
 
     zoomBy(factor, screenX = null, screenY = null) {
+        if (this.view3d) {
+            this.view3d.zoomBy(factor);
+            return;
+        }
         const sx = screenX == null ? this.displayWidth / 2 : screenX;
         const sy = screenY == null ? this.displayHeight / 2 : screenY;
         const worldBefore = this.screenToWorld(sx, sy);
@@ -177,6 +238,11 @@ export class UIManager {
      * Zooma ut så att tomt, klyftor, vatten, sprickor och tunnlar syns i vyn.
      */
     fitOverview() {
+        if (this.view3d) {
+            this.view3d.fitOverview();
+            this.layoutChrome();
+            return;
+        }
         const lvl = this.game.currentLevel;
         const terrain = this.game.physics.terrain;
         let minX = -24;
@@ -239,6 +305,7 @@ export class UIManager {
             const pts = Array.from(this.touchPoints.values());
             this.initialPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
             this.initialZoom = this.zoom;
+            this.initialDistance = this.view3d ? this.view3d.distance : this.zoom;
             this.lastPinchMidpoint = this._touchMidpoint(pts);
             this.isTwoFingerGesture = true;
             this.isPanning = true;
@@ -249,12 +316,15 @@ export class UIManager {
             return;
         }
 
-        // Högerklick eller mellanslag -> Panorera
+        // Högerklick: orbit i 3D, panorera i 2D. Mittenknapp: panorera.
         if (e.button === 2 || e.button === 1 || this.activeTool === 'pan') {
             this.isPanning = true;
+            this.orbiting = !!(this.view3d && e.button === 2);
             this.dragStartPos = { x: coords.x, y: coords.y };
             return;
         }
+
+        if (!world) return;
 
         // Endast i byggläge kan man ändra strukturen
         if (this.game.gameState !== 'build') {
@@ -265,19 +335,21 @@ export class UIManager {
         }
 
         // Hitta närmaste befintliga nod eller element
-        const nearestNode = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
+        const nearestNode = this.nearestNodeAt(world);
         
         if (this.activeTool === 'delete') {
             if (nearestNode && !nearestNode.fixed) {
                 this.game.physics.removeNode(nearestNode);
                 this.game.audio.playDelete();
+                if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
                 this.saveState();
             } else {
                 // Hitta balk under pekaren
-                const member = this.findMemberUnder(world.x, world.y);
+                const member = this.findMemberUnder(world.x, world.y, 0.5, world.z);
                 if (member) {
                     this.game.physics.removeMember(member);
                     this.game.audio.playDelete();
+                    if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
                     this.saveState();
                 }
             }
@@ -298,7 +370,7 @@ export class UIManager {
         } else {
             // Skapa ny startnod vid snäppposition
             const snapped = this.snapToGrid(world);
-            const node = this.game.physics.addNode(snapped.x, snapped.y, false);
+            const node = this.game.physics.addNode(snapped.x, snapped.y, false, null, snapped.z);
             this.applyNodeGeology(node, snapped.x, snapped.y);
             this.dragStartNode = node;
             this.interactionCreatedNodes.push(node);
@@ -337,15 +409,26 @@ export class UIManager {
         if (this.isPanning && !this.isTwoFingerGesture) {
             const dx = coords.x - this.dragStartPos.x;
             const dy = coords.y - this.dragStartPos.y;
-            this.panX += dx;
-            this.panY += dy;
+            if (this.view3d) {
+                if (this.orbiting) this.view3d.orbit(dx, dy);
+                else this.view3d.pan(dx, dy);
+            } else {
+                this.panX += dx;
+                this.panY += dy;
+            }
             this.dragStartPos = { x: coords.x, y: coords.y };
             return;
         }
 
+        if (!world) {
+            this.hoverNode = null;
+            this.hoverMember = null;
+            return;
+        }
+
         // Hover-detektion
-        this.hoverNode = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
-        this.hoverMember = this.findMemberUnder(world.x, world.y);
+        this.hoverNode = this.nearestNodeAt(world);
+        this.hoverMember = this.findMemberUnder(world.x, world.y, 0.5, world.z);
     }
 
     _touchMidpoint(pts) {
@@ -367,17 +450,28 @@ export class UIManager {
 
         // 1) Scrolla/panorera med mittpunkten
         if (this.lastPinchMidpoint) {
-            this.panX += mid.x - this.lastPinchMidpoint.x;
-            this.panY += mid.y - this.lastPinchMidpoint.y;
+            const dx = mid.x - this.lastPinchMidpoint.x;
+            const dy = mid.y - this.lastPinchMidpoint.y;
+            if (this.view3d) this.view3d.orbit(dx, dy);
+            else {
+                this.panX += dx;
+                this.panY += dy;
+            }
         }
 
         // 2) Nyp-zoom runt mittpunkten
         if (this.initialPinchDist > 0.5) {
-            const worldAtMid = this.screenToWorld(mid.x, mid.y);
             const scale = dist / this.initialPinchDist;
-            this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.initialZoom * scale));
-            this.panX = mid.x - worldAtMid.x * this.zoom;
-            this.panY = mid.y + worldAtMid.y * this.zoom;
+            if (this.view3d) {
+                const startDist = this.initialDistance || this.view3d.distance;
+                this.view3d.distance = Math.max(8, Math.min(220, startDist / Math.max(scale, 0.05)));
+                this.view3d._applyCamera();
+            } else {
+                const worldAtMid = this.screenToWorld(mid.x, mid.y);
+                this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.initialZoom * scale));
+                this.panX = mid.x - worldAtMid.x * this.zoom;
+                this.panY = mid.y + worldAtMid.y * this.zoom;
+            }
         }
 
         this.lastPinchMidpoint = mid;
@@ -409,14 +503,22 @@ export class UIManager {
         }
 
         if (this.isInteracting && this.dragStartNode && this.game.gameState === 'build') {
-            const world = this.currentPointerWorld;
-            let endNode = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
+            const coords = this.getCanvasCoords(e);
+            const world = this.screenToWorld(coords.x, coords.y);
+            this.currentPointerWorld = world;
+            if (!world) {
+                this.isInteracting = false;
+                this.dragStartNode = null;
+                this.discardOrphanCreatedNodes();
+                return;
+            }
+            let endNode = this.nearestNodeAt(world);
 
             if (!endNode) {
                 const snapped = this.snapToGrid(world);
                 // Skapa inte om samma punkt
-                if (Math.hypot(snapped.x - this.dragStartNode.x, snapped.y - this.dragStartNode.y) > 0.4) {
-                    endNode = this.game.physics.addNode(snapped.x, snapped.y, false);
+                if (Math.hypot(snapped.x - this.dragStartNode.x, snapped.y - this.dragStartNode.y, (snapped.z || 0) - (this.dragStartNode.z || 0)) > 0.4) {
+                    endNode = this.game.physics.addNode(snapped.x, snapped.y, false, null, snapped.z);
                     this.applyNodeGeology(endNode, snapped.x, snapped.y);
                     this.interactionCreatedNodes.push(endNode);
                 }
@@ -433,10 +535,17 @@ export class UIManager {
                     this.dragStartNode = null;
                     return;
                 }
+                if (this.game.developmentMode && typeof this.game.materialIsReady === 'function' && !this.game.materialIsReady(materialToUse)) {
+                    this.game.showToast('Beställ materialet innan du bygger med det.');
+                    this.isInteracting = false;
+                    this.dragStartNode = null;
+                    return;
+                }
 
-                const span = Math.hypot(endNode.x - this.dragStartNode.x, endNode.y - this.dragStartNode.y);
+                const span = Math.hypot(endNode.x - this.dragStartNode.x, endNode.y - this.dragStartNode.y, (endNode.z || 0) - (this.dragStartNode.z || 0));
 
                 if (span <= matDef.maxSpan) {
+                    const before = this.game.physics.members.length;
                     const member = this.game.physics.addMember(this.dragStartNode, endNode, materialToUse);
                     if (member?.error === 'column_slope') {
                         this.game.showToast(
@@ -444,6 +553,9 @@ export class UIManager {
                         );
                     } else if (member) {
                         this.game.audio.playPlaceMember(materialToUse);
+                        if (this.game.physics.members.length > before && typeof this.game.noteBuiltMember === 'function') {
+                            this.game.noteBuiltMember(member);
+                        }
                         this.saveState();
                         this._toastPileStatus(member);
                     }
@@ -567,10 +679,16 @@ export class UIManager {
         return { left, right, top, bottom };
     }
 
-    findMemberUnder(wx, wy, maxDist = 0.5) {
+    findMemberUnder(wx, wy, maxDist = 0.5, wz = null) {
         for (const m of this.game.physics.members) {
             if (m.isBroken) continue;
-            const dist = this.distPointToSegment(wx, wy, m.nodeA.x, m.nodeA.y, m.nodeB.x, m.nodeB.y);
+            const dist = wz == null
+                ? this.distPointToSegment(wx, wy, m.nodeA.x, m.nodeA.y, m.nodeB.x, m.nodeB.y)
+                : this.distPointToSegment3(
+                    wx, wy, wz,
+                    m.nodeA.x, m.nodeA.y, m.nodeA.z || 0,
+                    m.nodeB.x, m.nodeB.y, m.nodeB.z || 0
+                );
             if (dist < maxDist) {
                 return m;
             }
@@ -586,8 +704,17 @@ export class UIManager {
         return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
     }
 
+    distPointToSegment3(px, py, pz, x1, y1, z1, x2, y2, z2) {
+        const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
+        const l2 = dx * dx + dy * dy + dz * dz;
+        if (l2 === 0) return Math.hypot(px - x1, py - y1, pz - z1);
+        let t = ((px - x1) * dx + (py - y1) * dy + (pz - z1) * dz) / l2;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy), pz - (z1 + t * dz));
+    }
+
     inspectAt(world) {
-        const member = this.findMemberUnder(world.x, world.y);
+        const member = this.findMemberUnder(world.x, world.y, 0.5, world.z);
         if (member) {
             this.inspectedMember = member;
             this.renderInspectionCard(member);
@@ -704,7 +831,7 @@ export class UIManager {
         // Spara nod- och balkkonfiguration för Undo
         const snapshot = {
             nodes: this.game.physics.nodes.map(n => ({
-                x: n.x, y: n.y, fixed: n.fixed, soilType: n.soilType, id: n.id,
+                x: n.x, y: n.y, z: n.z || 0, fixed: n.fixed, soilType: n.soilType, id: n.id,
                 isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor
             })),
             members: this.game.physics.members.filter(m => !m.isBroken).map(m => ({
@@ -722,6 +849,7 @@ export class UIManager {
         if (this.historyIndex > 0) {
             this.historyIndex--;
             this.loadState(this.history[this.historyIndex]);
+            if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
             this.game.audio.playClick();
         }
     }
@@ -733,7 +861,7 @@ export class UIManager {
         // Återskapa noder
         const nodeMap = [];
         for (const nData of snapshot.nodes) {
-            const node = this.game.physics.addNode(nData.x, nData.y, nData.fixed, nData.soilType);
+            const node = this.game.physics.addNode(nData.x, nData.y, nData.fixed, nData.soilType, nData.z || 0);
             node.isBedrockPinned = !!nData.isBedrockPinned;
             node.initialBedrockPinned = node.isBedrockPinned;
             node.isGroundAnchor = !!nData.isGroundAnchor;
@@ -755,7 +883,12 @@ export class UIManager {
     // RENDERINGSLOOP
     // ==========================================
     render() {
+        if (this.view3d) {
+            this.view3d.render();
+            return;
+        }
         const ctx = this.ctx;
+        if (!ctx) return;
         const width = this.displayWidth;
         const height = this.displayHeight;
 
@@ -1711,7 +1844,8 @@ export class UIManager {
         const startY = -this.dragStartNode.y * this.zoom;
 
         const world = this.currentPointerWorld;
-        const nearest = this.game.physics.findNearestNode(world.x, world.y, this.snapRadius);
+        if (!world) return;
+        const nearest = this.nearestNodeAt(world);
         const targetPos = nearest ? nearest : this.snapToGrid(world);
 
         const endX = targetPos.x * this.zoom;
@@ -1719,7 +1853,8 @@ export class UIManager {
 
         const dx = targetPos.x - this.dragStartNode.x;
         const dy = targetPos.y - this.dragStartNode.y;
-        const lengthM = Math.hypot(dx, dy);
+        const dz = (targetPos.z || 0) - (this.dragStartNode.z || 0);
+        const lengthM = Math.hypot(dx, dy, dz);
         const angleDeg = (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(0);
 
         const mat = MATERIALS[this.selectedMaterial] || MATERIALS.wood;

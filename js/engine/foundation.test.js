@@ -51,19 +51,36 @@ test('lös/blöt lera i bärzonen grundläggs INTE (kräver pålning)', () => {
 
 test('grundlagd, strävad villa på fast mark står emot vindlast utan att glida', () => {
     const { lvl, physics, environment, terrain } = setupLevel(0);
-    const y1 = 3.2, y2 = 6.4;
-    const mk = (x, y) => physics.addNode(x, y, false);
-    const b0 = mk(-3, terrain.surfaceY(-3)), b1 = mk(0, terrain.surfaceY(0)), b2 = mk(3, terrain.surfaceY(3));
-    const l1 = [mk(-3, b0.y + y1), mk(0, b1.y + y1), mk(3, b2.y + y1)];
-    const l2 = [mk(-3, b0.y + y2), mk(0, b1.y + y2), mk(3, b2.y + y2)];
-    const add = (a, b, m) => physics.addMember(a, b, m);
-    add(b0, l1[0], 'column_wood'); add(l1[0], l2[0], 'column_wood');
-    add(b1, l1[1], 'column_wood'); add(l1[1], l2[1], 'column_wood');
-    add(b2, l1[2], 'column_wood'); add(l1[2], l2[2], 'column_wood');
-    add(l1[0], l1[1], 'wood'); add(l1[1], l1[2], 'wood');
-    add(l2[0], l2[1], 'wood'); add(l2[1], l2[2], 'wood');
-    add(b0, l1[1], 'strut_wood'); add(b1, l1[2], 'strut_wood');
-    add(l1[0], l2[1], 'strut_wood'); add(l1[1], l2[2], 'strut_wood');
+    const y1 = 3.2, y2 = 6.4, depth = 4;
+    const mk = (x, y, z = 0) => physics.addNode(x, y, false, null, z);
+    const bases = [];
+    for (const z of [0, depth]) {
+        const b0 = mk(-3, terrain.surfaceY(-3), z), b1 = mk(0, terrain.surfaceY(0), z), b2 = mk(3, terrain.surfaceY(3), z);
+        const l1 = [mk(-3, b0.y + y1, z), mk(0, b1.y + y1, z), mk(3, b2.y + y1, z)];
+        const l2 = [mk(-3, b0.y + y2, z), mk(0, b1.y + y2, z), mk(3, b2.y + y2, z)];
+        const add = (a, b, m) => physics.addMember(a, b, m);
+        add(b0, l1[0], 'column_wood'); add(l1[0], l2[0], 'column_wood');
+        add(b1, l1[1], 'column_wood'); add(l1[1], l2[1], 'column_wood');
+        add(b2, l1[2], 'column_wood'); add(l1[2], l2[2], 'column_wood');
+        add(l1[0], l1[1], 'wood'); add(l1[1], l1[2], 'wood');
+        add(l2[0], l2[1], 'wood'); add(l2[1], l2[2], 'wood');
+        add(b0, l1[1], 'strut_wood'); add(b1, l1[2], 'strut_wood');
+        add(l1[0], l2[1], 'strut_wood'); add(l1[1], l2[2], 'strut_wood');
+        bases.push(b0, b1, b2);
+        if (z === 0) {
+            bases.front = { b0, b1, b2, l1, l2 };
+        } else {
+            const front = bases.front;
+            add(front.b0, b0, 'wood'); add(front.b1, b1, 'wood'); add(front.b2, b2, 'wood');
+            add(front.l1[0], l1[0], 'wood'); add(front.l1[1], l1[1], 'wood'); add(front.l1[2], l1[2], 'wood');
+            add(front.l2[0], l2[0], 'wood'); add(front.l2[1], l2[1], 'wood'); add(front.l2[2], l2[2], 'wood');
+            add(front.b0, l1[0], 'strut_wood'); add(front.b2, l1[2], 'strut_wood');
+            add(b0, front.l1[0], 'strut_wood'); add(b2, front.l1[2], 'strut_wood');
+            add(front.l1[0], l2[0], 'strut_wood'); add(front.l1[2], l2[2], 'strut_wood');
+            add(l1[0], front.l2[0], 'strut_wood'); add(l1[2], front.l2[2], 'strut_wood');
+            add(front.l2[0], l2[2], 'strut_wood'); add(front.l2[2], l2[0], 'strut_wood');
+        }
+    }
 
     physics.resetToBlueprint();
     physics.foundGroundContactNodes();
@@ -73,7 +90,7 @@ test('grundlagd, strävad villa på fast mark står emot vindlast utan att glida
     let t = 0; const dt = 1 / 60;
     while (t < sc.duration) { physics.step(dt, environment); environment.update(dt); t += dt; }
 
-    const baseSlide = Math.max(...[b0, b1, b2].map(n => Math.abs(n.x - n.initialX)));
+    const baseSlide = Math.max(...bases.filter(n => n && n.initialY != null).map(n => Math.hypot(n.x - n.initialX, (n.z || 0) - (n.initialZ || 0))));
     assert.ok(baseSlide < 0.5, `basen ska inte glida iväg (gled ${baseSlide.toFixed(2)} m)`);
     assert.equal(physics.stats.brokenMembersCount, 0, 'inga element ska brista');
     assert.ok(physics.stats.buildingHeight >= lvl.targetHeight - 0.5,

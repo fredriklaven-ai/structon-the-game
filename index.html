@@ -3,8 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Structon The Game - Konstruktion & Bärverksfysik</title>
+    <title>Structon The Game - Byggherren & Konstruktionerna</title>
     <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./js/vendor/three.module.js"
+        }
+    }
+    </script>
 </head>
 <body>
     <div id="app">
@@ -17,6 +24,7 @@
                 <button class="icon-btn" id="btn-menu" title="Uppdragsmeny">🗺️</button>
                 <div class="game-title-group">
                     <h1>Structon</h1>
+                    <span class="role-badge" id="hud-role">Byggherre</span>
                     <span class="level-badge" id="hud-level-name">Nivå 1: Villa Solbacken</span>
                 </div>
             </div>
@@ -27,8 +35,12 @@
                     <span class="stat-val" id="hud-height">0.0m / 6.5m</span>
                 </div>
                 <div class="stat-box">
-                    <span class="stat-label">Kvarvarande Budget</span>
-                    <span class="stat-val" id="hud-budget">320 000 kr</span>
+                    <span class="stat-label" id="hud-budget-label">Kassa</span>
+                    <span class="stat-val" id="hud-budget">2 500 000 kr</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Dagar</span>
+                    <span class="stat-val" id="hud-days">–</span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-label">Max Spänning</span>
@@ -41,6 +53,11 @@
                     <button class="icon-btn" id="btn-zoom-out" title="Zooma ut (− / scrollhjul)">−</button>
                     <button class="icon-btn" id="btn-zoom-fit" title="Visa hela tomten, klyftor och tunnlar (0)">⤢</button>
                     <button class="icon-btn" id="btn-zoom-in" title="Zooma in (+)">+</button>
+                </div>
+                <div class="zoom-cluster depth-cluster" title="Flytta byggplanet i djupled">
+                    <button class="icon-btn" id="btn-depth-back" title="Byggplan bakåt ([)">⟨</button>
+                    <span class="depth-readout" id="hud-build-z">0 m</span>
+                    <button class="icon-btn" id="btn-depth-fwd" title="Byggplan framåt (])">⟩</button>
                 </div>
                 <div class="hud-invig" id="build-controls">
                     <button class="btn btn-primary btn-invig" id="btn-start-test" title="Starta besiktning och katastroftest">
@@ -58,6 +75,13 @@
                 <button class="icon-btn" id="btn-mute" title="Ljud av/på">🔊</button>
             </div>
         </header>
+
+        <div class="brief-panel" id="byggherre-brief">
+            <span class="brief-kicker">Byggherrens uppdrag</span>
+            <strong id="hud-brief-goal">Leverera 6.5 m bygghöjd inom 320 000 kr</strong>
+            <span id="hud-brief-scenario">Lastfall: Höststorm &amp; Regn</span>
+            <span class="camera-hint">Höger mus: orbit · Scroll: zoom · [ ] byggplan · Dra: bygg i 3D</span>
+        </div>
 
         <!-- VÄNSTER VERKTYGSLÅDA -->
         <aside class="toolbox">
@@ -146,12 +170,23 @@
         <!-- MODAL: HAMMURABIS BYGGINTYG -->
         <div class="modal-backdrop" id="hammurabi-modal" style="display: none;"></div>
 
+        <div class="modal-backdrop" id="start-modal">
+            <div class="modal-content market-panel">
+                <p class="brief-kicker">Structon Fastigheter</p>
+                <h2>Du är byggherren</h2>
+                <p class="market-lead">Köp en tomt, välj användning och res konstruktionen i 3D. Billiga tomter har svårare mark, kortare tid och hårdare bygglov. När huset klarar lasten får du intäkt och kan köpa nästa fastighet.</p>
+                <button class="btn btn-primary" id="start-game-btn">Starta</button>
+            </div>
+        </div>
+
+        <div class="modal-backdrop" id="market-modal" style="display: none;"></div>
+
         <!-- MODAL: UPPDRAGS- & NIVÅVÄLJARE -->
         <div class="modal-backdrop" id="level-modal" style="display: none;">
             <div class="modal-content">
                 <div class="card-header">
-                    <h2>🗺️ Välj Byggnadsuppdrag</h2>
-                    <button class="close-btn" onclick="document.getElementById('level-modal').style.display='none'">✕</button>
+                    <h2>🗺️ Byggherrens uppdrag</h2>
+                    <button class="close-btn" id="level-modal-close">✕</button>
                 </div>
                 <div class="level-grid" id="level-grid"></div>
             </div>

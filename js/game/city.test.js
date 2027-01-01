@@ -58,5 +58,7 @@ test('bilen kan köras från en stadstomt till ett exploateringsområde', () => 
 test('yttervägarna ligger över terrängen', () => {
     assert.equal(cityGroundHeight(190, 0), 0);
     assert.equal(cityGroundHeight(150, -140), 0);
+    assert.equal(cityGroundHeight(150, -120), 0);
+    assert.ok(cityGroundHeight(150, 120) > 0.2);
     assert.ok(cityGroundHeight(190, 40) >= 0);
 });

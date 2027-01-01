@@ -931,9 +931,12 @@ export class UIManager {
         }
         ctx.save();
         ctx.translate(width / 2, height / 2);
-        ctx.rotate(car.heading || 0);
+        // Canvas vrider medurs. Ökad kurs svänger bilen moturs på den här kartan.
+        ctx.rotate(-(car.heading || 0));
         ctx.fillStyle = '#1f4f78';
         ctx.fillRect(-0.9 * scale, -2.1 * scale, 1.8 * scale, 4.2 * scale);
+        ctx.fillStyle = '#9eb6c8';
+        ctx.fillRect(-0.7 * scale, 0.4 * scale, 1.4 * scale, 1.1 * scale);
         ctx.restore();
     }
 

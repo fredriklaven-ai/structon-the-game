@@ -118,7 +118,8 @@ export class CityView {
         const pos = ground.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
             const x = pos.getX(i);
-            const z = pos.getY(i);
+            // PlaneGeometry ligger i XY. rotation.x = -PI/2 gör världens Z till minus lokal Y.
+            const z = -pos.getY(i);
             pos.setZ(i, cityGroundHeight(x, z));
         }
         ground.geometry.computeVertexNormals();

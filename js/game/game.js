@@ -302,7 +302,17 @@ export class StructonGame {
             && this.currentLevel?.development?.plotId === plotId
             && this.physics.members.length > 0;
         if (buildingSame) {
-            this.resumeBuildFromMarket();
+            const interrupted = this.marketReturnState === 'cladding'
+                || this.marketReturnState === 'test'
+                || this.marketReturnState === 'oath'
+                || this.marketReturnState === 'simulate';
+            if (interrupted) {
+                const modal = document.getElementById('market-modal');
+                if (modal) modal.style.display = 'none';
+                this.clearDriveKeys();
+                this.setDriveChrome(false);
+                this.stopTest(true);
+            } else this.resumeBuildFromMarket();
             return;
         }
         const near = nearestPlot(this.company.car?.x || 0, this.company.car?.z || 0);

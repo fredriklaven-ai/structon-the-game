@@ -288,7 +288,8 @@ export class View3D {
             surfaceAtTerrain: terrainHit && terrain ? terrain.surfaceY(terrainHit.x) : null,
             buildZ: this.buildZ,
             allowBelow: pileDrag,
-            preferSurface: !!terrainHit && !raise && !pileDrag,
+            // En planträff i luften behåller höjden även när mark syns bakom planet.
+            preferSurface: false,
             raise
         });
     }

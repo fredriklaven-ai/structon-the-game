@@ -728,6 +728,7 @@ export class PhysicsEngine {
     _applyGroundFriction(n, fNormal, soil) {
         if (!(fNormal > 0)) {
             n.groundGripX = undefined;
+            n.groundGripZ = undefined;
             return;
         }
         if (n.groundGripX === undefined || n.groundGripX === null) {
@@ -741,23 +742,23 @@ export class PhysicsEngine {
         const grip = 0.75 + 0.85 * stiffness;          // ~0.94 (blöt lera) .. ~1.6 (morän/berg)
         const capFriction = grip * fNormal;
         const kLat = 450000 * stiffness;               // sidostyvhet från jord/grundinbäddning
-        const applyAxis = (pos, gripPos, vel) => {
+        const axisForce = (pos, gripPos, vel) => {
             const stick = -kLat * (pos - gripPos);
             const damp = -vel * (fNormal * 0.15 + 200);
-            let f = stick + damp;
-            let nextGrip = gripPos;
-            if (Math.abs(f) > capFriction) {
-                f = Math.sign(f) * capFriction;
-                nextGrip = pos + f / kLat;
-            }
-            return { f, nextGrip };
+            return stick + damp;
         };
-        const gx = applyAxis(n.x, n.groundGripX, n.vx);
-        const gz = applyAxis(n.z || 0, n.groundGripZ, n.vz || 0);
-        n.groundGripX = gx.nextGrip;
-        n.groundGripZ = gz.nextGrip;
-        n.fx += gx.f;
-        n.fz += gz.f;
+        let fx = axisForce(n.x, n.groundGripX, n.vx);
+        let fz = axisForce(n.z || 0, n.groundGripZ, n.vz || 0);
+        const mag = Math.hypot(fx, fz);
+        if (mag > capFriction && mag > 1e-9) {
+            const scale = capFriction / mag;
+            fx *= scale;
+            fz *= scale;
+            n.groundGripX = n.x + fx / kLat;
+            n.groundGripZ = (n.z || 0) + fz / kLat;
+        }
+        n.fx += fx;
+        n.fz += fz;
     }
 
     evaluateTunnelRoofLoads() {
@@ -1134,6 +1135,8 @@ export class PhysicsEngine {
         let rooms = this.detectRooms();
         if (!rooms.length) {
             rooms = this.detectEnvelopeBays();
+        } else {
+            rooms = this._volumeFacadeBays(rooms);
         }
         rooms.sort((a, b) => {
             if (a.floorLevel !== b.floorLevel) return a.floorLevel - b.floorLevel;
@@ -1144,5 +1147,37 @@ export class PhysicsEngine {
             mountIndex: index,
             style: styleHint
         }));
+    }
+
+    /**
+     * Slår ihop fram- och bakfack på samma våning så fasaden blir en volym.
+     * Sidofack längs z ritas inte som egna x-vända lådor.
+     */
+    _volumeFacadeBays(rooms) {
+        const fronts = rooms.filter(room => (room.rightX - room.leftX) >= 1.2);
+        const source = fronts.length ? fronts : rooms;
+        const merged = [];
+        for (const room of source) {
+            const existing = merged.find(bay =>
+                bay.floorLevel === room.floorLevel &&
+                Math.abs(bay.bottomY - room.bottomY) < 0.45 &&
+                Math.abs(bay.topY - room.topY) < 0.45 &&
+                Math.min(bay.rightX, room.rightX) - Math.max(bay.leftX, room.leftX) > 0.6
+            );
+            if (existing) {
+                existing.leftX = Math.min(existing.leftX, room.leftX);
+                existing.rightX = Math.max(existing.rightX, room.rightX);
+                existing.minZ = Math.min(existing.minZ ?? 0, room.minZ ?? 0);
+                existing.maxZ = Math.max(existing.maxZ ?? 0, room.maxZ ?? 0);
+                existing.width = existing.rightX - existing.leftX;
+            } else {
+                merged.push({
+                    ...room,
+                    minZ: room.minZ ?? 0,
+                    maxZ: room.maxZ ?? 0
+                });
+            }
+        }
+        return merged;
     }
 }

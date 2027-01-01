@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PhysicsEngine } from './physics.js';
 import { EnvironmentEngine } from './environment.js';
+import { getSoil } from './materials.js';
 
 function simulate(physics, env, seconds, dt = 0.05) {
     for (let t = 0; t < seconds; t += dt) {
@@ -116,6 +117,23 @@ test('djupstagning minskar svaj när vinden har en z-komponent', () => {
         `djupstagad låda ska vaja mindre i z (${spatialSwayZ}) än plan ram (${planarSwayZ})`
     );
     assert.equal(spatial.stats.brokenMembersCount, 0);
+});
+
+test('markfriktion begränsar den samlade kraften i x och z', () => {
+    const physics = new PhysicsEngine();
+    const n = physics.addNode(0, -0.02, false, 'moraine', 0);
+    n.fx = 0;
+    n.fz = 0;
+    n.groundGripX = -3;
+    n.groundGripZ = -3;
+    const fNormal = 12000;
+    const soil = getSoil('moraine');
+    physics._applyGroundFriction(n, fNormal, soil);
+    const cap = (0.75 + 0.85 * soil.stiffness) * fNormal;
+    assert.ok(
+        Math.hypot(n.fx, n.fz) <= cap + 1e-6,
+        `friktion ${Math.hypot(n.fx, n.fz)} ska inte överstiga ${cap}`
+    );
 });
 
 test('vind lastar både x och z', () => {

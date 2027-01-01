@@ -211,10 +211,6 @@ export class View3D {
         const planePoint = planeHit
             ? { x: this.hitPoint.x, y: this.hitPoint.y, z: this.buildZ }
             : null;
-        const planeDistance = planeHit
-            ? this.camera.position.distanceTo(this.hitPoint)
-            : Infinity;
-
         const pickables = [];
         for (const mesh of this.nodeMeshes.values()) {
             if (mesh.visible) pickables.push(mesh);
@@ -237,7 +233,6 @@ export class View3D {
         collectMeshes(this.facadeGroup);
         const blocked = occluders.length ? this.raycaster.intersectObjects(occluders, false) : [];
         const occluderDistance = blocked.length ? blocked[0].distance : Infinity;
-        const terrainHit = blocked.find(hit => this.terrainGroup.getObjectById(hit.object.id) || this._isInGroup(hit.object, this.terrainGroup));
 
         for (const hit of picked) {
             const drawnOnTop = hit.object.material?.depthTest === false;
@@ -250,23 +245,8 @@ export class View3D {
             }
         }
 
-        if (terrainHit && terrainHit.distance + 0.05 < planeDistance) {
-            const terrain = this.game.physics.terrain;
-            const x = terrainHit.point.x;
-            const z = terrainHit.point.z;
-            const y = terrain ? terrain.surfaceY(x) : terrainHit.point.y;
-            return { x, y, z };
-        }
+        // Byggplanet styr både djup och höjd, även under mark för pålspetsar.
         return planePoint;
-    }
-
-    _isInGroup(obj, group) {
-        let cur = obj;
-        while (cur) {
-            if (cur === group) return true;
-            cur = cur.parent;
-        }
-        return false;
     }
 
     rebuildTerrain() {

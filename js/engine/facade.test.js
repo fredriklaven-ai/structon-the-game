@@ -33,6 +33,30 @@ test('slutna fack detekteras som fasadbås i montageordning', () => {
     assert.equal(bays[0].style, 'wood');
 });
 
+test('fram- och bakfack blir en fasadvolym i djupled', () => {
+    const physics = new PhysicsEngine();
+    const frames = [];
+    for (const z of [0, 4]) {
+        const a0 = physics.addNode(0, 0, true, 'stiff_soil', z);
+        const b0 = physics.addNode(4, 0, true, 'stiff_soil', z);
+        const a1 = physics.addNode(0, 3.2, false, null, z);
+        const b1 = physics.addNode(4, 3.2, false, null, z);
+        physics.addMember(a0, a1, 'wood');
+        physics.addMember(b0, b1, 'wood');
+        physics.addMember(a0, b0, 'wood');
+        physics.addMember(a1, b1, 'wood');
+        frames.push({ a0, b0, a1, b1 });
+    }
+    physics.addMember(frames[0].a1, frames[1].a1, 'wood');
+    physics.addMember(frames[0].b1, frames[1].b1, 'wood');
+    physics.addMember(frames[0].a0, frames[1].a0, 'wood');
+    physics.addMember(frames[0].b0, frames[1].b0, 'wood');
+    const bays = physics.getFacadeBays('wood');
+    assert.equal(bays.length, 1, `förväntade ett volymfack, fick ${bays.length}`);
+    assert.ok((bays[0].maxZ - bays[0].minZ) >= 3.5, `fasaddjup=${bays[0].maxZ - bays[0].minZ}`);
+    assert.ok(bays[0].rightX - bays[0].leftX >= 3.5);
+});
+
 test('fasadbås saknas när stommen inte bildar slutna fack', () => {
     const physics = new PhysicsEngine();
     const a = physics.addNode(0, 0, true);

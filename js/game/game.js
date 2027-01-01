@@ -263,6 +263,7 @@ export class StructonGame {
         document.getElementById('market-campaign-btn')?.addEventListener('click', () => {
             modal.style.display = 'none';
             this.campaignFromMarket = true;
+            this.developmentMode = false;
             this.renderLevelMenu();
             document.getElementById('level-modal').style.display = 'flex';
         });
@@ -360,6 +361,7 @@ export class StructonGame {
             this.currentLevelIndex = -1;
         } else if (index === 'sandbox') {
             this.isSandbox = true;
+            this.developmentMode = false;
             this.currentLevel = SANDBOX_LEVEL;
         } else {
             this.developmentMode = false;
@@ -538,6 +540,10 @@ export class StructonGame {
         if (this.developmentMode) {
             const plot = plotById(this.company.active?.plotId);
             const use = useById(this.company.active?.useId);
+            if (!plot || !use) {
+                this.showToast('Välj tomt och användning innan invigningen.');
+                return;
+            }
             const check = checkDevelopmentConstraints(plot, use, this.physics.stats, this.physics.members);
             if (!check.ok) {
                 this.showToast(check.reasons[0]);
@@ -842,7 +848,7 @@ export class StructonGame {
 
         const stats = this.physics.stats;
         const lvl = this.currentLevel;
-        if (this.developmentMode) {
+        if (this.developmentMode && plotById(this.company.active?.plotId) && useById(this.company.active?.useId)) {
             this.finishDevelopment(stats);
             return;
         }

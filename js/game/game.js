@@ -12,6 +12,23 @@ import { MATERIALS } from '../engine/materials.js';
 import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
 import { View3D } from './view3d.js';
 import { byggherreBrief } from './coords3d.js';
+import {
+    PLOTS,
+    USES,
+    createCompany,
+    buyPlot,
+    chooseUse,
+    resumePlot,
+    orderMaterial,
+    materialReady,
+    noteConstructionDay,
+    levelFromProject,
+    plotById,
+    useById,
+    usesForPlot,
+    checkDevelopmentConstraints,
+    settleProject
+} from './development.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -65,10 +82,12 @@ export class StructonGame {
 
         // Spelardata och framsteg
         this.userProgress = this.loadUserProgress();
+        this.company = this.loadCompany();
+        this.developmentMode = false;
 
         this.initCallbacks();
         this.bindDOMButtons();
-        this.startLevel(0);
+        this.showStartScreen();
         this.startLoop();
     }
 
@@ -109,11 +128,216 @@ export class StructonGame {
         }
     }
 
+    loadCompany() {
+        try {
+            const data = localStorage.getItem('structon_company');
+            if (!data) return createCompany();
+            const parsed = JSON.parse(data);
+            const cash = Number(parsed.cash);
+            return {
+                cash: Number.isFinite(cash) ? cash : createCompany().cash,
+                ownedPlotIds: parsed.ownedPlotIds || [],
+                completed: parsed.completed || [],
+                active: parsed.active || null
+            };
+        } catch (e) {
+            return createCompany();
+        }
+    }
+
+    saveCompany() {
+        try {
+            localStorage.setItem('structon_company', JSON.stringify({
+                cash: this.company.cash,
+                ownedPlotIds: this.company.ownedPlotIds,
+                completed: this.company.completed,
+                active: this.company.active
+            }));
+        } catch (e) {
+            console.warn(e);
+        }
+    }
+
+    materialIsReady(materialKey) {
+        return materialReady(this.company, materialKey);
+    }
+
+    noteBuiltMember(member) {
+        if (!this.developmentMode || !member) return;
+        const days = member.materialKey && String(member.materialKey).startsWith('pile') ? 0.5 : 0.25;
+        noteConstructionDay(this.company, days);
+        this.saveCompany();
+    }
+
+    showStartScreen() {
+        const modal = document.getElementById('start-modal');
+        if (!modal) {
+            this.showMarket();
+            return;
+        }
+        modal.style.display = 'flex';
+        const startBtn = document.getElementById('start-game-btn');
+        if (startBtn) {
+            startBtn.onclick = () => {
+                modal.style.display = 'none';
+                this.showMarket();
+            };
+        }
+    }
+
+    showMarket() {
+        this.developmentMode = true;
+        this.gameState = 'market';
+        this.isPaused = true;
+        const modal = document.getElementById('market-modal');
+        if (!modal) return;
+        const cash = this.company.cash.toLocaleString('sv-SE');
+        const activePlotId = this.company.active?.plotId || null;
+        const cards = PLOTS.map((plot) => {
+            const done = this.company.completed.some((item) => item.plotId === plot.id);
+            const owned = this.company.ownedPlotIds.includes(plot.id);
+            const blocked = !!activePlotId && activePlotId !== plot.id && !done;
+            const canContinue = owned && !done && !blocked;
+            const affordable = this.company.cash >= plot.price && !done && !owned && !blocked;
+            const enabled = canContinue || affordable;
+            return `
+                <article class="plot-card ${enabled ? '' : 'locked'}">
+                    <h3>${plot.name}</h3>
+                    <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²</p>
+                    <p>Grund: ${plot.foundation} · Tid: ${plot.deadlineDays} dagar · Bygglov: ${plot.maxFloors} våningar</p>
+                    <p>Olycksrisk: ${Math.round(plot.accidentRisk * 100)}% ${plot.accidentKind}</p>
+                    <p class="plot-problems">${plot.problems.join(' · ')}</p>
+                    <button class="btn btn-sm ${enabled ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled ? '' : 'disabled'}>
+                        ${done ? 'Utvecklad' : owned ? 'Fortsätt' : 'Köp tomt'}
+                    </button>
+                </article>
+            `;
+        }).join('');
+        const resumeBtn = activePlotId && this.currentLevel?.development
+            ? '<button class="btn btn-primary" id="market-resume-btn">Tillbaka till bygget</button>'
+            : '';
+        modal.innerHTML = `
+            <div class="modal-content market-panel">
+                <div class="card-header">
+                    <h2>Fastighetsmarknad</h2>
+                    <strong>${cash} kr</strong>
+                </div>
+                <p class="market-lead">Köp en tomt, välj användning och res en 3D-stomme inom bygglov, tid och risk.</p>
+                <div class="plot-grid">${cards}</div>
+                ${resumeBtn}
+                <button class="btn btn-secondary" id="market-campaign-btn">Kampanjuppdrag</button>
+            </div>
+        `;
+        modal.style.display = 'flex';
+        modal.querySelectorAll('[data-buy]').forEach((btn) => {
+            btn.addEventListener('click', () => this.buyAndChooseUse(btn.dataset.buy));
+        });
+        document.getElementById('market-resume-btn')?.addEventListener('click', () => {
+            modal.style.display = 'none';
+            this.isPaused = false;
+            this.gameState = 'build';
+        });
+        document.getElementById('market-campaign-btn')?.addEventListener('click', () => {
+            modal.style.display = 'none';
+            this.developmentMode = false;
+            this.renderLevelMenu();
+            document.getElementById('level-modal').style.display = 'flex';
+        });
+    }
+
+    buyAndChooseUse(plotId) {
+        const owned = this.company.ownedPlotIds.includes(plotId);
+        const buildingSame = this.company.active?.plotId === plotId
+            && this.currentLevel?.development?.plotId === plotId
+            && this.physics.members.length > 0;
+        if (buildingSame) {
+            const modal = document.getElementById('market-modal');
+            if (modal) modal.style.display = 'none';
+            this.isPaused = false;
+            this.gameState = 'build';
+            return;
+        }
+        const result = owned ? resumePlot(this.company, plotId) : buyPlot(this.company, plotId);
+        if (!result.ok) {
+            this.showToast(result.reason);
+            return;
+        }
+        this.saveCompany();
+        if (this.company.active?.useId) {
+            this.beginPropertyProject(plotId, this.company.active.useId);
+            return;
+        }
+        this.showUsePicker(result.plot);
+    }
+
+    showUsePicker(plot) {
+        const modal = document.getElementById('market-modal');
+        if (!modal) return;
+        const uses = usesForPlot(plot).map((use) => `
+            <button class="btn btn-primary use-btn" data-use="${use.id}">
+                ${use.name}<br>
+                <span>${use.minFloors} vån · pelare ${use.minColumnSpacing} m · ${use.incomePerM2.toLocaleString('sv-SE')} kr/m²</span>
+            </button>
+        `).join('');
+        modal.innerHTML = `
+            <div class="modal-content market-panel">
+                <div class="card-header">
+                    <h2>${plot.name}</h2>
+                    <strong>${this.company.cash.toLocaleString('sv-SE')} kr</strong>
+                </div>
+                <p class="market-lead">Välj användning. Kraven styr våningar, pelaravstånd och stomme.</p>
+                <div class="use-grid">${uses}</div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+        modal.querySelectorAll('[data-use]').forEach((btn) => {
+            btn.addEventListener('click', () => this.beginPropertyProject(plot.id, btn.dataset.use));
+        });
+    }
+
+    beginPropertyProject(plotId, useId) {
+        const alreadyChosen = this.company.active?.plotId === plotId && this.company.active?.useId === useId;
+        const chosen = alreadyChosen
+            ? { ok: true, plot: plotById(plotId), use: useById(useId) }
+            : chooseUse(this.company, useId);
+        if (!chosen.ok || !chosen.plot || !chosen.use) {
+            this.showToast(chosen.reason || 'Välj användning först.');
+            return;
+        }
+        const modal = document.getElementById('market-modal');
+        if (modal) modal.style.display = 'none';
+        this.developmentMode = true;
+        this.isPaused = false;
+        this.saveCompany();
+        this.startLevel(levelFromProject(chosen.plot, chosen.use));
+        this.showToast(`Beställ material innan du bygger. Tidsfrist ${chosen.plot.deadlineDays} dagar.`);
+    }
+
+    orderSelectedMaterial(materialKey) {
+        const result = orderMaterial(this.company, materialKey);
+        if (!result.ok) {
+            this.showToast(result.reason);
+            return;
+        }
+        this.updateMaterialPalette();
+        this.updateHUD();
+        this.saveCompany();
+        this.showToast(result.already
+            ? 'Materialet är redan beställt.'
+            : `Material beställt. Ledtid ${result.leadDays} dagar räknas mot tidsfristen.`);
+    }
+
     startLevel(index) {
-        if (index === 'sandbox') {
+        if (index && typeof index === 'object') {
+            this.isSandbox = false;
+            this.currentLevel = index;
+            this.currentLevelIndex = -1;
+        } else if (index === 'sandbox') {
             this.isSandbox = true;
             this.currentLevel = SANDBOX_LEVEL;
         } else {
+            this.developmentMode = false;
+            this.company.active = null;
             this.isSandbox = false;
             this.currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
             this.currentLevel = LEVELS[this.currentLevelIndex];
@@ -184,7 +408,13 @@ export class StructonGame {
         const goalEl = document.getElementById('hud-brief-goal');
         const scenarioEl = document.getElementById('hud-brief-scenario');
         if (roleEl) roleEl.innerText = brief.role;
-        if (goalEl) goalEl.innerText = brief.goal;
+        if (goalEl) {
+            const plot = this.developmentMode ? plotById(this.company.active?.plotId) : null;
+            const use = this.developmentMode ? useById(this.company.active?.useId) : null;
+            goalEl.innerText = plot && use
+                ? `${use.name}: minst ${use.minFloors} vån, pelare ${use.minColumnSpacing} m, bygglov ${plot.maxFloors} vån / ${plot.maxHeight} m`
+                : brief.goal;
+        }
         if (scenarioEl) scenarioEl.innerText = brief.scenario ? `Lastfall: ${brief.scenario}` : '';
     }
 
@@ -197,8 +427,10 @@ export class StructonGame {
         const tool = this.ui.activeTool;
         const keys = allowed.filter((key) => this._materialMatchesTool(key, tool));
 
-        // Fallback om filtret tömmer listan
-        const paletteKeys = keys.length ? keys : allowed.filter((k) => MATERIALS[k]);
+        // I fastighetsläget syns alla material så de kan beställas innan bygget.
+        const paletteKeys = this.developmentMode
+            ? allowed.filter((k) => MATERIALS[k])
+            : (keys.length ? keys : allowed.filter((k) => MATERIALS[k]));
 
         for (const key of paletteKeys) {
             const mat = MATERIALS[key];
@@ -208,17 +440,29 @@ export class StructonGame {
             card.className = `mat-card ${this.ui.selectedMaterial === key ? 'active' : ''}`;
             card.dataset.material = key;
 
+            const ready = !this.developmentMode || this.materialIsReady(key);
             card.innerHTML = `
                 <div class="mat-badge" style="background-color: ${mat.color}; border: 1px solid ${mat.borderColor}"></div>
                 <div class="mat-info">
                     <span class="mat-name">${mat.shortName}</span>
-                    <span class="mat-cost">${mat.costPerMeter.toLocaleString('sv-SE')} kr/m</span>
+                    <span class="mat-cost">${ready ? `${mat.costPerMeter.toLocaleString('sv-SE')} kr/m` : 'Beställ'}</span>
                 </div>
             `;
 
             card.addEventListener('click', () => {
                 this.audio.init();
                 this.audio.playClick();
+                if (this.developmentMode && !this.materialIsReady(key)) {
+                    this.orderSelectedMaterial(key);
+                    return;
+                }
+                if (mat.isPile) this.ui.activeTool = 'pile';
+                else if (mat.isColumn) this.ui.activeTool = 'column';
+                else if (mat.isStrut) this.ui.activeTool = 'strut';
+                else if (mat.isFoundation) this.ui.activeTool = 'foundation';
+                else this.ui.activeTool = 'build';
+                document.querySelectorAll('.tool-btn').forEach((btn) => btn.classList.remove('active'));
+                document.getElementById(`tool-${this.ui.activeTool}`)?.classList.add('active');
                 this.ui.selectedMaterial = key;
                 document.querySelectorAll('.mat-card').forEach(c => c.classList.remove('active'));
                 card.classList.add('active');
@@ -262,6 +506,15 @@ export class StructonGame {
         if (this.physics.members.length === 0) {
             this.showToast('Du måste bygga en konstruktion innan du testar!');
             return;
+        }
+        if (this.developmentMode) {
+            const plot = plotById(this.company.active?.plotId);
+            const use = useById(this.company.active?.useId);
+            const check = checkDevelopmentConstraints(plot, use, this.physics.stats, this.physics.members);
+            if (!check.ok) {
+                this.showToast(check.reasons[0]);
+                return;
+            }
         }
 
         this.audio.init();
@@ -561,6 +814,10 @@ export class StructonGame {
 
         const stats = this.physics.stats;
         const lvl = this.currentLevel;
+        if (this.developmentMode) {
+            this.finishDevelopment(stats);
+            return;
+        }
         const remainingBudget = lvl.budget - stats.totalCost;
         const heightReached = stats.buildingHeight >= lvl.targetHeight;
         const noCollapse = stats.brokenMembersCount === 0;
@@ -588,6 +845,79 @@ export class StructonGame {
         }
 
         this.showInspectionReport(isPassed, stars, remainingBudget);
+    }
+
+    finishDevelopment(stats) {
+        const plot = plotById(this.company.active?.plotId);
+        const use = useById(this.company.active?.useId);
+        const result = settleProject({
+            plot,
+            use,
+            stats,
+            members: this.physics.members,
+            daysUsed: this.company.active?.daysUsed || 0,
+            structureCost: stats.totalCost
+        });
+        this.company.cash -= result.totalCost;
+        this.company.cash += result.income;
+        this.lastDevelopmentResult = result;
+        if (result.ok) {
+            this.company.completed.push({ plotId: plot.id, useId: use.id, profit: result.profit });
+            this.audio.playVictory();
+        } else {
+            this.audio.playAlarm();
+        }
+        this.saveCompany();
+        this.showDevelopmentReport(result, plot, use);
+    }
+
+    showDevelopmentReport(result, plot, use) {
+        const modal = document.getElementById('report-modal');
+        if (!modal) return;
+        this.gameState = 'report';
+        modal.innerHTML = `
+            <div class="modal-content">
+                <div class="report-header ${result.ok ? 'success' : 'fail'}">
+                    <h2>${result.ok ? 'Fastigheten är klar' : 'Projektet gick inte ihop'}</h2>
+                </div>
+                <div class="report-body">
+                    <p class="engineer-comment">${result.ok
+                        ? `${plot.name} blev ${use.name}. Intäkten är bokförd.`
+                        : result.reasons.join(' ')}</p>
+                    <div class="report-stats">
+                        <div class="report-row"><span>Area:</span> <strong>${result.area} m² · ${result.floors} våningar</strong></div>
+                        <div class="report-row"><span>Pelaravstånd:</span> <strong>${result.spacing.toFixed(1)} m</strong></div>
+                        <div class="report-row"><span>Stomme:</span> <strong>${result.structureCost.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Utveckling:</span> <strong>${result.siteCost.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Försening:</span> <strong>${result.delayCost.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Projektrisk:</span> <strong>${result.overrun.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Intäkt:</span> <strong>${result.income.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Kassa:</span> <strong>${this.company.cash.toLocaleString('sv-SE')} kr</strong></div>
+                    </div>
+                </div>
+                <div class="report-actions">
+                    ${result.ok ? '' : '<button class="btn btn-secondary" id="report-retry-btn">Bygg om</button>'}
+                    <button class="btn btn-primary" id="report-market-btn">Nästa fastighet</button>
+                </div>
+            </div>
+        `;
+        modal.style.display = 'flex';
+        const retry = document.getElementById('report-retry-btn');
+        if (retry) {
+            retry.addEventListener('click', () => {
+                this.company.cash += result.totalCost;
+                this.company.cash -= result.income;
+                this.lastDevelopmentResult = null;
+                modal.style.display = 'none';
+                this.stopTest(true);
+            });
+        }
+        document.getElementById('report-market-btn').addEventListener('click', () => {
+            modal.style.display = 'none';
+            this.stopTest(false);
+            this.company.active = null;
+            this.showMarket();
+        });
     }
 
     showInspectionReport(isPassed, stars, remainingBudget) {
@@ -716,9 +1046,18 @@ export class StructonGame {
         if (heightEl) heightEl.innerText = `${stats.buildingHeight}m / ${lvl.targetHeight}m`;
         
         if (budgetEl) {
-            const rem = lvl.budget - stats.totalCost;
+            const rem = this.developmentMode
+                ? this.company.cash - stats.totalCost
+                : lvl.budget - stats.totalCost;
             budgetEl.innerText = `${rem.toLocaleString('sv-SE')} kr`;
             budgetEl.style.color = rem < 0 ? '#EF4444' : '#38BDF8';
+        }
+        const dayEl = document.getElementById('hud-days');
+        if (dayEl) {
+            const plot = this.developmentMode ? plotById(this.company.active?.plotId) : null;
+            dayEl.innerText = plot
+                ? `${this.company.active.daysUsed} / ${plot.deadlineDays}`
+                : '–';
         }
 
         if (stressEl) {
@@ -798,7 +1137,8 @@ export class StructonGame {
         if (clearBtn) {
             clearBtn.addEventListener('click', () => {
                 if (confirm('Vill du rensa hela konstruktionen?')) {
-                    this.startLevel(this.isSandbox ? 'sandbox' : this.currentLevelIndex);
+                    if (this.developmentMode && this.currentLevel) this.startLevel(this.currentLevel);
+                    else this.startLevel(this.isSandbox ? 'sandbox' : this.currentLevelIndex);
                 }
             });
         }
@@ -827,8 +1167,11 @@ export class StructonGame {
         const levelModal = document.getElementById('level-modal');
         if (menuBtn && levelModal) {
             menuBtn.addEventListener('click', () => {
-                this.renderLevelMenu();
-                levelModal.style.display = 'flex';
+                if (this.developmentMode) this.showMarket();
+                else {
+                    this.renderLevelMenu();
+                    levelModal.style.display = 'flex';
+                }
             });
         }
 

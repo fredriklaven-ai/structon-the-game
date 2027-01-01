@@ -9,7 +9,7 @@ Spela spelet direkt i webbläsaren eller på mobilen:
 
 ## 🎮 Om spelet
 
-I **Structon The Game** är du **byggherren**. Du tar emot uppdraget, håller budgeten, väljer material och grundläggning och låter konstruktionen prövas. Spelet är ett 3D-strategispel i webbläsaren (Three.js) med samma bärverksregler som tidigare: stomme, mark, laster, Hammurabi och besiktning.
+I **Structon The Game** är du **byggherren** och fastighetsutvecklaren. Du köper en tomt, väljer användning, reser konstruktionen i 3D och får intäkt när huset klarar lasten. Billigare tomter har svårare mark, kortare tid och hårdare bygglov. Kampanjuppdragen finns kvar i menyn. Spelet är ett 3D-strategispel i webbläsaren (Three.js) med samma bärverksregler som tidigare: stomme, mark, laster, Hammurabi och besiktning.
 
 ### 🌟 Funktioner
 - **3D-vy med Three.js**: Orbitkamera, skuggor, geologisk genomskärning och stommar med noder i x, y och z. Byggplanet flyttas i djupled med [ ] eller djupknapparna.

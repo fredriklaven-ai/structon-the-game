@@ -533,6 +533,12 @@ export class UIManager {
                     this.dragStartNode = null;
                     return;
                 }
+                if (this.game.developmentMode && typeof this.game.materialIsReady === 'function' && !this.game.materialIsReady(materialToUse)) {
+                    this.game.showToast('Beställ materialet innan du bygger med det.');
+                    this.isInteracting = false;
+                    this.dragStartNode = null;
+                    return;
+                }
 
                 const span = Math.hypot(endNode.x - this.dragStartNode.x, endNode.y - this.dragStartNode.y, (endNode.z || 0) - (this.dragStartNode.z || 0));
 
@@ -544,6 +550,7 @@ export class UIManager {
                         );
                     } else if (member) {
                         this.game.audio.playPlaceMember(materialToUse);
+                        if (typeof this.game.noteBuiltMember === 'function') this.game.noteBuiltMember(member);
                         this.saveState();
                         this._toastPileStatus(member);
                     }

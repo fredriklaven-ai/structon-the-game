@@ -601,6 +601,58 @@ body, html {
     overscroll-behavior: contain;
 }
 
+.modal-content.market-panel {
+    max-width: 920px;
+}
+
+.market-lead {
+    color: var(--text-secondary);
+    margin: 8px 0 14px;
+}
+
+.plot-grid, .use-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+}
+
+.plot-card, .use-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 8px 10px;
+    color: var(--text-primary);
+    text-align: left;
+}
+
+.plot-card h3, .plot-card p {
+    margin: 2px 0;
+}
+
+.plot-card p {
+    font-size: 13px;
+}
+
+.plot-card.locked {
+    opacity: 0.62;
+}
+
+.plot-price {
+    color: var(--cyan-accent);
+    margin: 4px 0;
+}
+
+.plot-problems {
+    color: var(--text-secondary);
+    font-size: 12px;
+    margin: 6px 0 8px;
+}
+
+.use-btn span {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
 .modal-content {
     width: 100%;
     max-width: 480px;

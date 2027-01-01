@@ -16,6 +16,7 @@ import { byggherreBrief } from './coords3d.js';
 import {
     createCar,
     driveInputFromKeys,
+    nearestLandmark,
     nearestPlot,
     plotSite,
     stepCar
@@ -475,9 +476,10 @@ export class StructonGame {
         if (speedEl) speedEl.innerText = `${Math.round(Math.abs(this.company.car?.speed || 0) * 3.6)} km/h`;
         const plot = this.nearbyPlotId ? plotById(this.nearbyPlotId) : null;
         if (placeEl) {
+            const landmark = this.company.car ? nearestLandmark(this.company.car.x, this.company.car.z) : null;
             placeEl.innerText = plot
                 ? `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`
-                : 'Kör på stadens gator';
+                : (landmark ? landmark.name : 'Kör på stadens gator');
         }
         if (actionBtn) {
             actionBtn.style.display = plot ? 'inline-flex' : 'none';

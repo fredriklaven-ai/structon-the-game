@@ -6,6 +6,8 @@ import {
     cityGroundHeight,
     createCar,
     isWater,
+    LANDMARKS,
+    nearestLandmark,
     nearestPlot,
     onRoad,
     routeToPlot,
@@ -81,4 +83,46 @@ test('vattnet ligger kring öarna och yttervägarna ligger över terrängen', ()
     assert.equal(cityGroundHeight(28, 140), 0);
     assert.ok(cityGroundHeight(-40, 20) < -0.2);
     assert.ok(cityGroundHeight(70, 90) >= 0);
+});
+
+test('innersta staden har station, Vasagatan, Centralplan, vatten och slott', () => {
+    const station = LANDMARKS.find((item) => item.id === 'centralstationen');
+    const palace = LANDMARKS.find((item) => item.id === 'kungliga-slottet');
+    assert.equal(isWater(station.x, station.z), false);
+    assert.equal(isWater(palace.x, palace.z), false);
+    assert.equal(onRoad(-16, 58), true);
+    assert.equal(onRoad(-3, 44), true);
+    assert.equal(isWater(10, 33), true);
+    assert.equal(isWater(0, 33), true);
+    assert.equal(nearestLandmark(-16, 58)?.id, 'vasagatan');
+    assert.equal(nearestLandmark(-3, 61)?.name, 'Centralstationen');
+    assert.equal(nearestLandmark(29, 27)?.name, 'Kungliga slottet');
+});
+
+test('bilen kan köras förbi Centralstationen och Kungliga slottet', () => {
+    const route = [
+        { x: 6, z: 72 },
+        { x: -16, z: 72 },
+        { x: -16, z: 50 },
+        { x: -16, z: 44 },
+        { x: 10, z: 44 },
+        { x: 10, z: 27 },
+        { x: 29, z: 27 }
+    ];
+    let car = createCar({ x: 6, z: 72, heading: -Math.PI / 2 });
+    let index = 0;
+    let sawStation = false;
+    let sawPalace = false;
+    for (let step = 0; step < 2400; step++) {
+        const guided = steerAlongRoute(car, route, index);
+        index = guided.index;
+        car = stepCar(car, guided.input, 0.05);
+        if (nearestLandmark(car.x, car.z, 18)?.id === 'centralstationen' || nearestLandmark(car.x, car.z, 14)?.id === 'vasagatan') {
+            sawStation = true;
+        }
+        if (nearestLandmark(car.x, car.z, 18)?.id === 'kungliga-slottet') sawPalace = true;
+        if (sawStation && sawPalace && Math.hypot(car.x - 29, car.z - 27) < 4) break;
+    }
+    assert.equal(sawStation, true);
+    assert.equal(sawPalace, true);
 });

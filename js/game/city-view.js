@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { CITY_PLOTS, LANDMASSES, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -225,7 +225,9 @@ export class CityView {
         this.built = true;
         this._addTerrain();
         this._addRoads();
+        this._addBridgeRails();
         this._addBlocks();
+        this._addLandmarks();
         this._addPlots();
         this._addStreetFurniture();
         this.car = this._makeCar('#1f4f78');
@@ -435,6 +437,259 @@ export class CityView {
         return Object.values(CITY_PLOTS).some((site) => Math.hypot(site.x - x, site.z - z) < 18);
     }
 
+    _landmarkOccupies(x, z) {
+        return LANDMARKS.some((landmark) => Math.hypot(landmark.x - x, landmark.z - z) < 14);
+    }
+
+    _labelSprite(text, color = '#f4efe4') {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'rgba(28, 32, 36, 0.78)';
+        ctx.fillRect(16, 28, 480, 72);
+        ctx.fillStyle = color;
+        ctx.font = 'bold 42px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 256, 64);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+        sprite.scale.set(9, 2.2, 1);
+        return sprite;
+    }
+
+    _addBridgeRails() {
+        const railMat = new THREE.MeshStandardMaterial({ color: '#d8d2c4', roughness: 0.45, metalness: 0.25 });
+        const bridges = ROADS.filter((road) => {
+            const mx = (road.x1 + road.x2) / 2;
+            const mz = (road.z1 + road.z2) / 2;
+            return isWater(mx, mz);
+        });
+        for (const road of bridges) {
+            const frame = this._roadFrame(road);
+            for (const side of [-1, 1]) {
+                const rail = this._orientedBox(
+                    frame.len,
+                    0.7,
+                    0.12,
+                    railMat,
+                    frame.cx + side * (ROAD_HALF_WIDTH + 0.35) * frame.px,
+                    0.55,
+                    frame.cz + side * (ROAD_HALF_WIDTH + 0.35) * frame.pz,
+                    frame.yaw
+                );
+                rail.castShadow = true;
+                this.scene.add(rail);
+            }
+        }
+    }
+
+    _addLandmarks() {
+        this.scene.add(this._makeStation());
+        this.scene.add(this._makeTracks());
+        this.scene.add(this._makeCentralplan());
+        this.scene.add(this._makePalace());
+        this.scene.add(this._makeOldTown());
+
+        const labels = [
+            ['Centralstationen', -3, 16.5, 61],
+            ['Kungliga slottet', 29, 12.5, 17.6]
+        ];
+        for (const [text, x, y, z] of labels) {
+            const sprite = this._labelSprite(text);
+            sprite.position.set(x, y, z);
+            this.scene.add(sprite);
+        }
+    }
+
+    _makeStation() {
+        const group = new THREE.Group();
+        const plaster = new THREE.MeshStandardMaterial({ color: '#d8c7a6', roughness: 0.72 });
+        const stone = new THREE.MeshStandardMaterial({ color: '#b7aa96', roughness: 0.8 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: '#4d433c', roughness: 0.78 });
+        const glass = new THREE.MeshStandardMaterial({ color: '#314656', roughness: 0.25, metalness: 0.15 });
+        const clockFace = new THREE.MeshStandardMaterial({ color: '#f3ead2', roughness: 0.4 });
+
+        const hall = new THREE.Mesh(new THREE.BoxGeometry(11.2, 7.2, 8.0), plaster);
+        hall.position.set(0, 3.6, 0);
+        hall.castShadow = true;
+        hall.receiveShadow = true;
+        group.add(hall);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.7, 8.8), roofMat);
+        roof.position.set(0, 7.45, 0);
+        roof.castShadow = true;
+        group.add(roof);
+
+        const cornice = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.35, 8.4), stone);
+        cornice.position.set(0, 6.9, 0);
+        group.add(cornice);
+
+        for (let i = 0; i < 5; i++) {
+            const windowBand = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.4, 0.12), glass);
+            windowBand.position.set(-4.2 + i * 2.1, 3.5, -4.05);
+            group.add(windowBand);
+            const arch = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.16), stone);
+            arch.position.set(-4.2 + i * 2.1, 4.85, -4.08);
+            group.add(arch);
+        }
+        for (let i = 0; i < 3; i++) {
+            const sideWindow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 1.4), glass);
+            sideWindow.position.set(-5.66, 3.4, -2.2 + i * 2.1);
+            group.add(sideWindow);
+        }
+
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(3.1, 13.2, 3.1), plaster);
+        tower.position.set(-4.2, 6.6, -3.1);
+        tower.castShadow = true;
+        group.add(tower);
+        const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.6, 4), roofMat);
+        towerRoof.position.set(-4.2, 14.4, -3.1);
+        towerRoof.rotation.y = Math.PI / 4;
+        towerRoof.castShadow = true;
+        group.add(towerRoof);
+        const clock = new THREE.Mesh(new THREE.CircleGeometry(0.85, 20), clockFace);
+        clock.position.set(-4.2, 9.4, -4.68);
+        group.add(clock);
+        const clockWest = clock.clone();
+        clockWest.position.set(-5.78, 9.4, -3.1);
+        clockWest.rotation.y = -Math.PI / 2;
+        group.add(clockWest);
+
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.22, 2.2), roofMat);
+        canopy.position.set(0.4, 4.3, 4.6);
+        canopy.castShadow = true;
+        group.add(canopy);
+        for (const x of [-4.2, 0.4, 4.8]) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 4.1, 8), stone);
+            post.position.set(x, 2.05, 5.3);
+            group.add(post);
+        }
+
+        group.position.set(-3, 0, 61);
+        return group;
+    }
+
+    _makeTracks() {
+        const group = new THREE.Group();
+        const ballast = new THREE.MeshStandardMaterial({ color: '#6d675c', roughness: 0.95 });
+        const rail = new THREE.MeshStandardMaterial({ color: '#8d9094', metalness: 0.55, roughness: 0.35 });
+        const sleeper = new THREE.MeshStandardMaterial({ color: '#4a3b30', roughness: 0.9 });
+        const deck = new THREE.MeshStandardMaterial({ color: '#5c5852', roughness: 0.86 });
+
+        const yard = new THREE.Mesh(new THREE.BoxGeometry(12, 0.18, 12), ballast);
+        yard.position.set(-30, 0.1, 68);
+        yard.receiveShadow = true;
+        group.add(yard);
+
+        for (let lane = 0; lane < 4; lane++) {
+            const z = 63.6 + lane * 2.6;
+            for (const side of [-0.45, 0.45]) {
+                const track = new THREE.Mesh(new THREE.BoxGeometry(14, 0.08, 0.08), rail);
+                track.position.set(-30, 0.24, z + side);
+                group.add(track);
+            }
+            for (let i = 0; i < 9; i++) {
+                const tie = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 1.3), sleeper);
+                tie.position.set(-35 + i * 1.7, 0.18, z);
+                group.add(tie);
+            }
+        }
+
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.45, 22), deck);
+        bridge.position.set(-24, 0.55, 40);
+        bridge.rotation.y = 0.18;
+        bridge.castShadow = true;
+        group.add(bridge);
+        for (const side of [-0.7, 0.7]) {
+            const track = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 21), rail);
+            track.position.set(-24 + side, 0.84, 40);
+            track.rotation.y = 0.18;
+            group.add(track);
+        }
+        return group;
+    }
+
+    _makeCentralplan() {
+        const group = new THREE.Group();
+        const stone = new THREE.MeshStandardMaterial({ color: '#cfc6b4', roughness: 0.88 });
+        const posts = [[-8.4, 47.2], [2.4, 47.2], [-8.4, 41.0], [2.4, 41.0]];
+        for (const [x, z] of posts) {
+            if (this._distToRoad(x, z) <= ROAD_HALF_WIDTH + 0.4) continue;
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.1, 8), stone);
+            post.position.set(x, 0.55, z);
+            post.castShadow = true;
+            group.add(post);
+        }
+        return group;
+    }
+
+    _makePalace() {
+        const group = new THREE.Group();
+        const ochre = new THREE.MeshStandardMaterial({ color: '#c4a46a', roughness: 0.7 });
+        const trim = new THREE.MeshStandardMaterial({ color: '#e4d3ae', roughness: 0.62 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: '#3e4a40', roughness: 0.74 });
+        const court = new THREE.MeshStandardMaterial({ color: '#b7aa90', roughness: 0.9 });
+
+        const masses = [
+            { w: 8.2, h: 7.4, d: 2.0, x: 0, z: 2.3 },
+            { w: 8.2, h: 7.4, d: 2.0, x: 0, z: -2.3 },
+            { w: 2.0, h: 7.4, d: 6.6, x: 3.1, z: 0 },
+            { w: 2.0, h: 7.4, d: 6.6, x: -3.1, z: 0 }
+        ];
+        for (const mass of masses) {
+            const wing = new THREE.Mesh(new THREE.BoxGeometry(mass.w, mass.h, mass.d), ochre);
+            wing.position.set(mass.x, mass.h / 2, mass.z);
+            wing.castShadow = true;
+            wing.receiveShadow = true;
+            group.add(wing);
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(mass.w + 0.25, 0.4, mass.d + 0.25), roofMat);
+            cap.position.set(mass.x, mass.h + 0.15, mass.z);
+            cap.castShadow = true;
+            group.add(cap);
+        }
+        const courtyard = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.08, 2.4), court);
+        courtyard.position.y = 0.05;
+        group.add(courtyard);
+        const pediment = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 0.3), trim);
+        pediment.position.set(0, 6.4, 3.4);
+        group.add(pediment);
+
+        group.position.set(29, 0, 17.6);
+        return group;
+    }
+
+    _makeOldTown() {
+        const group = new THREE.Group();
+        const colors = ['#c9845a', '#d8c3a0', '#b56a4a', '#e0d2b4', '#a85b45'];
+        const houses = [
+            [3.0, 15.2, 1.8, 1.8, 5],
+            [3.0, 17.6, 1.8, 1.8, 4],
+            [3.0, 19.8, 1.8, 1.6, 5]
+        ];
+        houses.forEach(([x, z, w, d, floors], i) => {
+            if (!this._footprintClearOfStreet(x, z, w, d) || !isLand(x, z)) return;
+            const h = floors * 2.7;
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(w, h, d),
+                new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.78 })
+            );
+            body.position.set(x, h / 2, z);
+            body.castShadow = true;
+            group.add(body);
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(Math.max(w, d) * 0.7, 1.6, 4),
+                new THREE.MeshStandardMaterial({ color: '#6a3a2c', roughness: 0.8 })
+            );
+            roof.position.set(x, h + 0.7, z);
+            roof.rotation.y = Math.PI / 4;
+            group.add(roof);
+        });
+        return group;
+    }
+
     _makeBuilding(x, z, w, d, floors, kind, seed) {
         const group = new THREE.Group();
         const h = floors * 3.15;
@@ -519,10 +774,10 @@ export class CityView {
             { x: 8, z: -54, rx: 42, rz: 28, step: 11, floors: [3, 6], kinds: ['brick', 'plaster', 'concrete'], w: 4.8, d: 4.6 }
         ];
         const blockCenters = [
-            [-5, 61], [17, 61], [39, 61], [61, 61], [83, 61],
+            [17, 61], [39, 61], [61, 61], [83, 61],
             [-5, 83], [17, 83], [61, 83], [83, 83],
             [-93, 47], [-71, 47], [-93, 69],
-            [10, 20],
+            [2, 16], [8, 12],
             [-17, -65], [5, -43], [5, -65], [27, -43], [27, -65]
         ];
         let n = 1;
@@ -534,7 +789,7 @@ export class CityView {
             }) || districts[1];
             const w = district.w + hash(n + 2) * 0.4;
             const d = district.d + hash(n + 4) * 0.4;
-            if (!isLand(cx, cz) || this._plotOccupies(cx, cz) || !this._footprintClearOfStreet(cx, cz, w, d)) {
+            if (!isLand(cx, cz) || this._plotOccupies(cx, cz) || this._landmarkOccupies(cx, cz) || !this._footprintClearOfStreet(cx, cz, w, d)) {
                 n += 1;
                 continue;
             }
@@ -649,11 +904,11 @@ export class CityView {
                 const side = i % 2 === 0 ? 1 : -1;
                 const lx = x + side * (ROAD_HALF_WIDTH + 1.7) * frame.px;
                 const lz = z + side * (ROAD_HALF_WIDTH + 1.7) * frame.pz;
-                if (!this._plotOccupies(lx, lz) && isLand(lx, lz)) lampSpots.push([lx, lz, frame, side]);
+                if (!this._plotOccupies(lx, lz) && !this._landmarkOccupies(lx, lz) && isLand(lx, lz)) lampSpots.push([lx, lz, frame, side]);
                 if (i % 2 === 0) {
                     const tx = x - side * (ROAD_HALF_WIDTH + 1.85) * frame.px;
                     const tz = z - side * (ROAD_HALF_WIDTH + 1.85) * frame.pz;
-                    if (!this._plotOccupies(tx, tz) && isLand(tx, tz)) treeSpots.push([tx, tz]);
+                    if (!this._plotOccupies(tx, tz) && !this._landmarkOccupies(tx, tz) && isLand(tx, tz)) treeSpots.push([tx, tz]);
                 }
             }
         }

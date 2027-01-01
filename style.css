@@ -226,6 +226,17 @@ body, html {
     align-items: center;
 }
 
+body.drive-mode .hud-invig,
+body.drive-mode .depth-cluster,
+body.drive-mode .toolbox,
+body.drive-mode .bottom-dock,
+body.drive-mode .brief-panel,
+body.drive-mode #btn-heatmap,
+body.drive-mode #btn-undo,
+body.drive-mode #btn-clear {
+    display: none !important;
+}
+
 .btn-invig {
     height: 38px;
     padding: 0 16px;
@@ -623,6 +634,51 @@ body, html {
     padding: 8px 10px;
     color: var(--text-primary);
     text-align: left;
+}
+
+.plot-zone {
+    color: #FBBF24;
+    font-size: 0.82rem;
+}
+
+.drive-hud {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 18px;
+    z-index: 20;
+    display: none;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    pointer-events: none;
+}
+
+.drive-hud > div,
+.drive-hud button {
+    pointer-events: auto;
+}
+
+.drive-hud > div:first-child {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.drive-pad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.drive-pad > div {
+    display: flex;
+    gap: 6px;
 }
 
 .plot-card h3, .plot-card p {

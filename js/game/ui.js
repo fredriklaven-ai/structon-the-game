@@ -180,6 +180,14 @@ export class UIManager {
 
         window.addEventListener('keydown', (e) => {
             if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+            if (this.game.gameState === 'drive') {
+                if (this.setDriveKey(e.key, true)) e.preventDefault();
+                if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+                    e.preventDefault();
+                    this.game.openNearbyPlot();
+                }
+                return;
+            }
             if (e.key === '-' || e.key === '_') {
                 e.preventDefault();
                 this.zoomBy(0.8);
@@ -197,6 +205,21 @@ export class UIManager {
                 this.nudgeBuildZ(this.gridSize);
             }
         });
+        window.addEventListener('keyup', (e) => {
+            if (this.game.gameState === 'drive') this.setDriveKey(e.key, false);
+        });
+    }
+
+    setDriveKey(key, down) {
+        const keys = this.game.driveKeys;
+        if (!keys) return false;
+        if (key === 'ArrowUp' || key === 'w' || key === 'W') keys.forward = down;
+        else if (key === 'ArrowDown' || key === 's' || key === 'S') keys.back = down;
+        else if (key === 'ArrowLeft' || key === 'a' || key === 'A') keys.left = down;
+        else if (key === 'ArrowRight' || key === 'd' || key === 'D') keys.right = down;
+        else if (key === ' ') keys.brake = down;
+        else return false;
+        return true;
     }
 
     layoutChrome() {
@@ -883,6 +906,14 @@ export class UIManager {
     // RENDERINGSLOOP
     // ==========================================
     render() {
+        if (this.game.gameState === 'drive' && this.game.cityView && this.view3d) {
+            this.game.cityView.render(
+                this.game.company.car,
+                this.view3d.displayWidth || this.canvas.clientWidth,
+                this.view3d.displayHeight || this.canvas.clientHeight
+            );
+            return;
+        }
         if (this.view3d) {
             this.view3d.render();
             return;

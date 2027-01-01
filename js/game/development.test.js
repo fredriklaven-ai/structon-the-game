@@ -8,6 +8,7 @@ import {
     buyPlot,
     chooseUse,
     orderMaterial,
+    signAgreement,
     materialReady,
     noteConstructionDay,
     levelFromProject,
@@ -52,6 +53,9 @@ test('köp, användning och materialbeställning styr kassa och tid', () => {
     const bought = buyPlot(company, 'solbacken');
     assert.equal(bought.ok, true);
     assert.equal(company.cash, STARTING_CASH - 740000);
+    assert.equal(chooseUse(company, 'villa').ok, false);
+    assert.equal(signAgreement(company, 'solbacken').ok, true);
+    assert.equal(company.cash, STARTING_CASH - 740000 - 180000);
     assert.equal(chooseUse(company, 'shopping').ok, false);
     assert.equal(chooseUse(company, 'villa').ok, true);
     assert.equal(materialReady(company, 'wood'), false);
@@ -60,7 +64,16 @@ test('köp, användning och materialbeställning styr kassa och tid', () => {
     assert.equal(order.leadDays, 2);
     assert.equal(materialReady(company, 'wood'), true);
     noteConstructionDay(company, 1.5);
-    assert.equal(company.active.daysUsed, 3.5);
+    assert.equal(company.active.daysUsed, 7.5);
+});
+
+test('rivningstomt i staden kräver inget exploateringsavtal', () => {
+    const company = createCompany();
+    assert.equal(buyPlot(company, 'karrtomten').ok, true);
+    assert.equal(chooseUse(company, 'villa').ok, true);
+    const plot = PLOTS.find((item) => item.id === 'karrtomten');
+    assert.equal(plot.zone, 'city');
+    assert.equal(plot.site, 'demolished');
 });
 
 test('byggkostnad per m2 beror på användning och tomt', () => {

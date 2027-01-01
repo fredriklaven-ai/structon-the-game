@@ -362,7 +362,7 @@ export class UIManager {
         const coords = this.getCanvasCoords(e);
         this.touchPoints.set(e.pointerId, { x: coords.x, y: coords.y });
         const world = this.screenToWorld(coords.x, coords.y);
-        this.currentPointerWorld = world;
+        if (world || !this.isInteracting) this.currentPointerWorld = world;
 
         // Två fingrar: dra för att scrolla runt, nyp för zoom
         if (this.touchPoints.size === 2) {

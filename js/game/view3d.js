@@ -828,6 +828,7 @@ export class View3D {
         if (!ui?.isInteracting || !ui.dragStartNode || this.game.gameState !== 'build') return;
         const start = ui.dragStartNode;
         const world = ui.currentPointerWorld;
+        if (!world) return;
         const nearest = this.game.physics.findNearestNode(world.x, world.y, ui.snapRadius);
         const target = nearest || ui.snapToGrid(world);
         const geo = new THREE.BufferGeometry().setFromPoints([

@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    CAR_START,
     CITY_PLOTS,
     cityGroundHeight,
     createCar,
+    isWater,
     nearestPlot,
     onRoad,
     routeToPlot,
@@ -29,18 +31,18 @@ test('stadstomter är rivna kvarter och ytterområden kräver exploatering', () 
 });
 
 test('bilen håller sig på gatan och kan köras', () => {
-    assert.equal(onRoad(-40, 0), true);
-    assert.equal(onRoad(-60, 20), false);
+    assert.equal(onRoad(CAR_START.x, CAR_START.z), true);
+    assert.equal(onRoad(CITY_PLOTS.citylaget.x, CITY_PLOTS.citylaget.z), false);
     let car = createCar();
     for (let i = 0; i < 40; i++) {
         car = stepCar(car, { throttle: 1, steer: 0, brake: false }, 0.05);
     }
-    assert.ok(car.x > -40);
+    assert.ok(car.x > CAR_START.x);
     assert.equal(onRoad(car.x, car.z), true);
 });
 
 test('bilen kan köras från en stadstomt till ett exploateringsområde', () => {
-    let car = createCar({ x: -40, z: 0, heading: 0 });
+    let car = createCar({ x: CAR_START.x, z: CAR_START.z, heading: 0 });
     const route = routeToPlot(car, 'solbacken');
     assert.ok(route.length > 3);
     let index = 0;
@@ -55,10 +57,28 @@ test('bilen kan köras från en stadstomt till ett exploateringsområde', () => 
     assert.equal(arrived?.id, 'solbacken');
 });
 
-test('yttervägarna ligger över terrängen', () => {
-    assert.equal(cityGroundHeight(190, 0), 0);
-    assert.equal(cityGroundHeight(150, -140), 0);
-    assert.equal(cityGroundHeight(150, -120), 0);
-    assert.ok(cityGroundHeight(150, 120) > 0.2);
-    assert.ok(cityGroundHeight(190, 40) >= 0);
+test('alla tomter går att nå längs innerstadens gator', () => {
+    for (const plotId of Object.keys(CITY_PLOTS)) {
+        let car = createCar();
+        const route = routeToPlot(car, plotId);
+        assert.ok(route.length > 2, plotId);
+        let index = 0;
+        for (let step = 0; step < 4000; step++) {
+            const guided = steerAlongRoute(car, route, index);
+            index = guided.index;
+            car = stepCar(car, guided.input, 0.05);
+            if (nearestPlot(car.x, car.z)?.id === plotId) break;
+        }
+        assert.equal(nearestPlot(car.x, car.z)?.id, plotId);
+    }
+});
+
+test('vattnet ligger kring öarna och yttervägarna ligger över terrängen', () => {
+    assert.equal(isWater(-40, 20), true);
+    assert.equal(isWater(10, 20), false);
+    assert.equal(cityGroundHeight(150, 50), 0);
+    assert.equal(cityGroundHeight(-168, 64), 0);
+    assert.equal(cityGroundHeight(28, 140), 0);
+    assert.ok(cityGroundHeight(-40, 20) < -0.2);
+    assert.ok(cityGroundHeight(70, 90) >= 0);
 });

@@ -5,7 +5,7 @@
  */
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
-import { CITY_PLOTS, ROADS } from './city.js';
+import { CITY_PLOTS, LANDMASSES, ROADS } from './city.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -905,14 +905,21 @@ export class UIManager {
 
     renderDriveFallback(ctx, width, height) {
         ctx.clearRect(0, 0, width, height);
-        ctx.fillStyle = '#6d7f58';
+        ctx.fillStyle = '#2f6d86';
         ctx.fillRect(0, 0, width, height);
-        const car = this.game.company?.car || { x: -40, z: 0, heading: Math.PI / 2 };
+        const car = this.game.company?.car || { x: 6, z: 72, heading: Math.PI / 2 };
         const scale = Math.min(width, height) / 90;
         const toScreen = (x, z) => ({
             x: width / 2 + (x - car.x) * scale,
             y: height / 2 + (z - car.z) * scale
         });
+        ctx.fillStyle = '#6d7f58';
+        for (const land of LANDMASSES) {
+            const p = toScreen(land.x, land.z);
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, land.rx * scale, land.rz * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
         ctx.lineCap = 'round';
         ctx.strokeStyle = '#2c3036';
         ctx.lineWidth = Math.max(6, 10 * scale);

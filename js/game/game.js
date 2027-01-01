@@ -21,7 +21,6 @@ import {
     resumePlot,
     orderMaterial,
     materialReady,
-    noteConstructionDay,
     levelFromProject,
     plotById,
     useById,
@@ -134,11 +133,14 @@ export class StructonGame {
             if (!data) return createCompany();
             const parsed = JSON.parse(data);
             const cash = Number(parsed.cash);
+            const completed = parsed.completed || [];
+            const active = parsed.active || null;
+            const activeDone = active && completed.some((item) => item.plotId === active.plotId);
             return {
                 cash: Number.isFinite(cash) ? cash : createCompany().cash,
                 ownedPlotIds: parsed.ownedPlotIds || [],
-                completed: parsed.completed || [],
-                active: parsed.active || null
+                completed,
+                active: activeDone ? null : active
             };
         } catch (e) {
             return createCompany();
@@ -164,9 +166,22 @@ export class StructonGame {
 
     noteBuiltMember(member) {
         if (!this.developmentMode || !member) return;
-        const days = member.materialKey && String(member.materialKey).startsWith('pile') ? 0.5 : 0.25;
-        noteConstructionDay(this.company, days);
+        this.syncConstructionDays();
+    }
+
+    syncConstructionDays() {
+        if (!this.developmentMode || !this.company.active) return;
+        const plot = plotById(this.company.active.plotId);
+        if (!plot) return;
+        const lead = (this.company.active.orderedMaterials || []).length * plot.materialLeadDays;
+        let built = 0;
+        for (const member of this.physics.members) {
+            if (member.isBroken) continue;
+            built += String(member.materialKey || '').startsWith('pile') ? 0.5 : 0.25;
+        }
+        this.company.active.daysUsed = Math.round((lead + built) * 10) / 10;
         this.saveCompany();
+        this.updateHUD();
     }
 
     showStartScreen() {
@@ -186,6 +201,7 @@ export class StructonGame {
     }
 
     showMarket() {
+        if (this.gameState !== 'market') this.marketReturnState = this.gameState;
         this.developmentMode = true;
         this.gameState = 'market';
         this.isPaused = true;
@@ -234,12 +250,19 @@ export class StructonGame {
         });
         document.getElementById('market-resume-btn')?.addEventListener('click', () => {
             modal.style.display = 'none';
-            this.isPaused = false;
-            this.gameState = 'build';
+            const interrupted = this.marketReturnState === 'cladding'
+                || this.marketReturnState === 'test'
+                || this.marketReturnState === 'oath'
+                || this.marketReturnState === 'simulate';
+            if (interrupted) this.stopTest(true);
+            else {
+                this.isPaused = false;
+                this.gameState = 'build';
+            }
         });
         document.getElementById('market-campaign-btn')?.addEventListener('click', () => {
             modal.style.display = 'none';
-            this.developmentMode = false;
+            this.campaignFromMarket = true;
             this.renderLevelMenu();
             document.getElementById('level-modal').style.display = 'flex';
         });
@@ -251,10 +274,13 @@ export class StructonGame {
             && this.currentLevel?.development?.plotId === plotId
             && this.physics.members.length > 0;
         if (buildingSame) {
+            document.getElementById('market-resume-btn')?.click();
             const modal = document.getElementById('market-modal');
-            if (modal) modal.style.display = 'none';
-            this.isPaused = false;
-            this.gameState = 'build';
+            if (modal && modal.style.display !== 'none') {
+                modal.style.display = 'none';
+                this.isPaused = false;
+                this.gameState = 'build';
+            }
             return;
         }
         const result = owned ? resumePlot(this.company, plotId) : buyPlot(this.company, plotId);
@@ -337,6 +363,7 @@ export class StructonGame {
             this.currentLevel = SANDBOX_LEVEL;
         } else {
             this.developmentMode = false;
+            this.campaignFromMarket = false;
             this.company.active = null;
             this.isSandbox = false;
             this.currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
@@ -389,6 +416,7 @@ export class StructonGame {
         }
 
         this.updateMaterialPalette();
+        if (this.developmentMode) this.syncConstructionDays();
         this.updateHUD();
         this.ui.saveState();
         const t = this.physics.terrain;
@@ -863,6 +891,7 @@ export class StructonGame {
         this.lastDevelopmentResult = result;
         if (result.ok) {
             this.company.completed.push({ plotId: plot.id, useId: use.id, profit: result.profit });
+            this.company.active = null;
             this.audio.playVictory();
         } else {
             this.audio.playAlarm();
@@ -908,6 +937,7 @@ export class StructonGame {
                 this.company.cash += result.totalCost;
                 this.company.cash -= result.income;
                 this.lastDevelopmentResult = null;
+                this.saveCompany();
                 modal.style.display = 'none';
                 this.stopTest(true);
             });
@@ -916,6 +946,7 @@ export class StructonGame {
             modal.style.display = 'none';
             this.stopTest(false);
             this.company.active = null;
+            this.saveCompany();
             this.showMarket();
         });
     }
@@ -1045,9 +1076,11 @@ export class StructonGame {
         if (levelNameEl) levelNameEl.innerText = lvl.name;
         if (heightEl) heightEl.innerText = `${stats.buildingHeight}m / ${lvl.targetHeight}m`;
         
+        const budgetLabel = document.getElementById('hud-budget-label');
+        if (budgetLabel) budgetLabel.innerText = this.developmentMode ? 'Kassa' : 'Budget';
         if (budgetEl) {
             const rem = this.developmentMode
-                ? this.company.cash - stats.totalCost
+                ? (this.gameState === 'report' ? this.company.cash : this.company.cash - stats.totalCost)
                 : lvl.budget - stats.totalCost;
             budgetEl.innerText = `${rem.toLocaleString('sv-SE')} kr`;
             budgetEl.style.color = rem < 0 ? '#EF4444' : '#38BDF8';
@@ -1162,12 +1195,20 @@ export class StructonGame {
             });
         }
 
+        const levelClose = document.getElementById('level-modal-close');
+        if (levelClose) {
+            levelClose.addEventListener('click', () => {
+                document.getElementById('level-modal').style.display = 'none';
+                if (this.campaignFromMarket || this.gameState === 'market') this.showMarket();
+            });
+        }
+
         // Nivåmeny
         const menuBtn = document.getElementById('btn-menu');
         const levelModal = document.getElementById('level-modal');
         if (menuBtn && levelModal) {
             menuBtn.addEventListener('click', () => {
-                if (this.developmentMode) this.showMarket();
+                if (this.developmentMode || this.campaignFromMarket) this.showMarket();
                 else {
                     this.renderLevelMenu();
                     levelModal.style.display = 'flex';

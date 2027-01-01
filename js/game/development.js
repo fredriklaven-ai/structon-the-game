@@ -330,7 +330,7 @@ export function orderMaterial(company, materialKey) {
     const plot = plotById(project?.plotId);
     const use = useById(project?.useId);
     if (!project || !plot || !use) return { ok: false, reason: 'Välj användning först.' };
-    if (!use.materials.includes(materialKey)) return { ok: false, reason: 'Materialet ingår inte i användningen.' };
+    if (!materialsForProject(plot, use).includes(materialKey)) return { ok: false, reason: 'Materialet ingår inte i användningen.' };
     if (project.orderedMaterials.includes(materialKey)) return { ok: true, already: true, daysUsed: project.daysUsed };
     project.orderedMaterials.push(materialKey);
     project.daysUsed += plot.materialLeadDays;
@@ -449,10 +449,17 @@ export function builtFloorArea(stats, floors) {
     return Math.round(width * depth * Math.max(1, floors) * 10) / 10;
 }
 
+function structureMeasured(members) {
+    return (members || []).some((member) => {
+        if (member.isBroken) return false;
+        return [member.nodeA, member.nodeB].some((node) => node && !node.isGroundAnchor);
+    });
+}
+
 export function checkDevelopmentConstraints(plot, use, stats, members) {
     const reasons = [];
     const footprint = buildingFootprint(members);
-    const depth = footprint.depth > 0 ? footprint.depth : (stats?.buildingDepth || 0);
+    const depth = structureMeasured(members) ? footprint.depth : (stats?.buildingDepth || 0);
     const floors = floorCount(stats?.buildingHeight || 0);
     const spacing = nearestColumnSpacing(columnBases(members));
     if (floors < use.minFloors) reasons.push(`${use.name} kräver minst ${use.minFloors} våningar.`);
@@ -491,9 +498,10 @@ export function developmentCost(plot, use, areaM2) {
 export function settleProject({ plot, use, stats, members, daysUsed, structureCost, rng = Math.random }) {
     const check = checkDevelopmentConstraints(plot, use, stats, members);
     const footprint = buildingFootprint(members);
+    const measured = structureMeasured(members);
     const area = builtFloorArea({
-        buildingWidth: footprint.width > 0 ? footprint.width : stats?.buildingWidth,
-        buildingDepth: footprint.depth > 0 ? footprint.depth : stats?.buildingDepth
+        buildingWidth: measured ? footprint.width : stats?.buildingWidth,
+        buildingDepth: measured ? footprint.depth : stats?.buildingDepth
     }, check.floors);
     const siteCost = developmentCost(plot, use, area);
     const lateDays = Math.max(0, Math.ceil(daysUsed - plot.deadlineDays));

@@ -341,6 +341,7 @@ export class UIManager {
             if (nearestNode && !nearestNode.fixed) {
                 this.game.physics.removeNode(nearestNode);
                 this.game.audio.playDelete();
+                if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
                 this.saveState();
             } else {
                 // Hitta balk under pekaren
@@ -348,6 +349,7 @@ export class UIManager {
                 if (member) {
                     this.game.physics.removeMember(member);
                     this.game.audio.playDelete();
+                    if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
                     this.saveState();
                 }
             }
@@ -543,6 +545,7 @@ export class UIManager {
                 const span = Math.hypot(endNode.x - this.dragStartNode.x, endNode.y - this.dragStartNode.y, (endNode.z || 0) - (this.dragStartNode.z || 0));
 
                 if (span <= matDef.maxSpan) {
+                    const before = this.game.physics.members.length;
                     const member = this.game.physics.addMember(this.dragStartNode, endNode, materialToUse);
                     if (member?.error === 'column_slope') {
                         this.game.showToast(
@@ -550,7 +553,9 @@ export class UIManager {
                         );
                     } else if (member) {
                         this.game.audio.playPlaceMember(materialToUse);
-                        if (typeof this.game.noteBuiltMember === 'function') this.game.noteBuiltMember(member);
+                        if (this.game.physics.members.length > before && typeof this.game.noteBuiltMember === 'function') {
+                            this.game.noteBuiltMember(member);
+                        }
                         this.saveState();
                         this._toastPileStatus(member);
                     }
@@ -844,6 +849,7 @@ export class UIManager {
         if (this.historyIndex > 0) {
             this.historyIndex--;
             this.loadState(this.history[this.historyIndex]);
+            if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
             this.game.audio.playClick();
         }
     }

@@ -171,4 +171,21 @@ test('köpt tomt kan fortsättas och svår mark kräver pålar', () => {
     assert.equal(checkDevelopmentConstraints(plot, USES.villa, stats, members).ok, false);
     members.push({ materialKey: 'pile_driven', isPile: true, nodeA: { x: -3, y: 0, z: 0 }, nodeB: { x: -3, y: -4, z: 0 } });
     assert.equal(checkDevelopmentConstraints(plot, USES.villa, stats, members).ok, true);
+    assert.equal(orderMaterial(company, 'pile_driven').ok, true);
+});
+
+test('en plan stomme på förskjutet byggplan räknas inte som djup', () => {
+    const plot = PLOTS.find((item) => item.id === 'solbacken');
+    const members = [
+        { materialKey: 'column_wood', nodeA: { x: -3, y: 0, z: 4 }, nodeB: { x: -3, y: 6.4, z: 4 } },
+        { materialKey: 'column_wood', nodeA: { x: 0, y: 0, z: 4 }, nodeB: { x: 0, y: 6.4, z: 4 } },
+        { materialKey: 'column_wood', nodeA: { x: -3, y: 0, z: 4 }, nodeB: { x: -3, y: 6.4, z: 4 } }
+    ];
+    const check = checkDevelopmentConstraints(plot, USES.villa, {
+        buildingHeight: 6.4,
+        buildingDepth: 12,
+        buildingWidth: 20
+    }, members);
+    assert.equal(check.ok, false);
+    assert.ok(check.reasons.some((reason) => reason.includes('djup')));
 });

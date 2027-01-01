@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -616,13 +616,16 @@ export class CityView {
             }
         }
 
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 12), deck);
-        bridge.position.set(-26, 0.55, 33);
+        // Järnvägsbron går från Södermalms strand till Centralplans strand, väster om Vasagatan.
+        const bridgeLen = RAIL_BRIDGE.z1 - RAIL_BRIDGE.z0;
+        const bridgeZ = (RAIL_BRIDGE.z0 + RAIL_BRIDGE.z1) / 2;
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(RAIL_BRIDGE.halfWidth * 2, 0.45, bridgeLen), deck);
+        bridge.position.set(RAIL_BRIDGE.x, 0.55, bridgeZ);
         bridge.castShadow = true;
         group.add(bridge);
         for (const side of [-0.7, 0.7]) {
-            const track = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 11.4), rail);
-            track.position.set(-26 + side, 0.84, 33);
+            const track = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, bridgeLen - 0.9), rail);
+            track.position.set(RAIL_BRIDGE.x + side, 0.84, bridgeZ);
             group.add(track);
         }
         return group;

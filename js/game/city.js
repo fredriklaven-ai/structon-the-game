@@ -91,6 +91,9 @@ export const LANDMARKS = [
 
 export const CAR_START = { x: 6, z: 72, heading: Math.PI / 2, speed: 0 };
 
+/** Järnvägsbron väster om Vasagatan. Ändarna ligger på land, däcket går över vatten. */
+export const RAIL_BRIDGE = { x: -26, z0: -23.5, z1: 48, halfWidth: 1.6 };
+
 export function distToSegment(px, pz, road) {
     const point = nearestPointOnRoad(px, pz, road);
     return Math.hypot(px - point.x, pz - point.z);

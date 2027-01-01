@@ -5,11 +5,15 @@ import {
     CITY_PLOTS,
     cityGroundHeight,
     createCar,
+    distToSegment,
     isWater,
     LANDMARKS,
     nearestLandmark,
     nearestPlot,
     onRoad,
+    RAIL_BRIDGE,
+    ROAD_HALF_WIDTH,
+    ROADS,
     routeToPlot,
     stepCar,
     steerAlongRoute
@@ -99,6 +103,15 @@ test('innersta staden har station, Vasagatan, Centralplan, vatten och slott', ()
     assert.equal(nearestLandmark(-16, 58)?.id, 'vasagatan');
     assert.equal(nearestLandmark(-3, 61)?.name, 'Centralstationen');
     assert.equal(nearestLandmark(29, 27)?.name, 'Kungliga slottet');
+    assert.equal(isWater(RAIL_BRIDGE.x, RAIL_BRIDGE.z0), false);
+    assert.equal(isWater(RAIL_BRIDGE.x, RAIL_BRIDGE.z1), false);
+    assert.equal(isWater(RAIL_BRIDGE.x, 12), true);
+    for (let z = RAIL_BRIDGE.z0; z <= RAIL_BRIDGE.z1; z += 1) {
+        for (const x of [RAIL_BRIDGE.x - RAIL_BRIDGE.halfWidth, RAIL_BRIDGE.x, RAIL_BRIDGE.x + RAIL_BRIDGE.halfWidth]) {
+            assert.equal(onRoad(x, z), false);
+            assert.ok(Math.min(...ROADS.map((road) => distToSegment(x, z, road))) > ROAD_HALF_WIDTH);
+        }
+    }
 });
 
 test('bilen kan köras förbi Centralstationen och Kungliga slottet', () => {

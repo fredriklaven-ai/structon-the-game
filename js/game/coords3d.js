@@ -86,7 +86,7 @@ export function clampDistance(distance) {
 /** Avstånd så både tomtens bredd och konstruktionens höjd ryms i översikten. */
 export function overviewDistance(spanX, spanY, fovDeg = 48) {
     const fov = Math.max(10, fovDeg) * Math.PI / 180;
-    const distY = (Math.max(spanY, 12) * 0.62) / Math.tan(fov / 2);
+    const distY = (Math.max(spanY, 12) * 0.78) / Math.tan(fov / 2);
     const distX = Math.max(spanX, 28) * 0.72;
     return clampDistance(Math.max(distX, distY));
 }

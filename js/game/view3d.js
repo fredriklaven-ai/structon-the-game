@@ -171,25 +171,21 @@ export class View3D {
         const terrain = this.game.physics.terrain;
         let minX = -24;
         let maxX = 24;
-        let minY = -12;
-        let maxY = Math.max(8, lvl?.targetHeight || 0);
         if (terrain) {
             const b = terrain.overviewBounds(6, lvl?.targetHeight || 0);
             minX = b.minX;
             maxX = b.maxX;
-            minY = b.minY;
-            maxY = b.maxY;
         }
         const spanX = Math.max(maxX - minX, 28);
         const rig = defaultCameraRig(lvl?.targetHeight || 6.5);
         const surf = terrain ? terrain.surfaceY(0) : 0;
-        const top = Math.max(maxY, surf + (lvl?.targetHeight || 6.5) + 2);
-        // Rama in tomt och bygghöjd. Djup berggrund ska inte dra ut kameran.
-        const spanY = Math.max(top - (surf - 8), 16);
+        const targetHeight = lvl?.targetHeight || 6.5;
+        // Rama in tomt och målhöjd. Djup berggrund ska inte dra ut kameran.
+        const spanY = Math.max(targetHeight + 14, 16);
         this.yaw = rig.yaw;
         this.pitch = 0.50;
         this.distance = Math.max(rig.distance, overviewDistance(spanX, spanY, this.camera.fov));
-        this.target.set((minX + maxX) / 2, surf + Math.max(1.8, (top - surf) * 0.28), BUILDING_DEPTH * 0.4);
+        this.target.set((minX + maxX) / 2, surf + Math.max(1.8, targetHeight * 0.48), BUILDING_DEPTH * 0.4);
         this._applyCamera();
         this.rebuildTerrain();
     }
@@ -200,6 +196,17 @@ export class View3D {
         this.pointer.x = (screenX / w) * 2 - 1;
         this.pointer.y = -(screenY / h) * 2 + 1;
         this.raycaster.setFromCamera(this.pointer, this.camera);
+        const pickables = [];
+        for (const mesh of this.nodeMeshes.values()) {
+            if (mesh.visible) pickables.push(mesh);
+        }
+        for (const mesh of this.memberMeshes.values()) {
+            if (mesh.visible) pickables.push(mesh);
+        }
+        const picked = this.raycaster.intersectObjects(pickables, false);
+        if (picked.length) {
+            return { x: picked[0].point.x, y: picked[0].point.y };
+        }
         const hit = this.raycaster.ray.intersectPlane(this.constructionPlane, this.hitPoint);
         if (!hit) return null;
         return { x: hit.x, y: hit.y };
@@ -663,6 +670,12 @@ export class View3D {
             : new THREE.Color('#000000');
         mesh.material.transparent = !!back;
         mesh.material.opacity = back ? 0.92 : 1;
+        const terrain = this.game.physics.terrain;
+        const buried = terrain
+            ? Math.min(a.y, b.y) < Math.min(terrain.surfaceY(a.x), terrain.surfaceY(b.x)) - 0.05
+            : false;
+        mesh.material.depthTest = !buried;
+        mesh.renderOrder = buried ? 3 : 0;
         mesh.visible = true;
     }
 
@@ -684,6 +697,10 @@ export class View3D {
         else mesh.material.color.set('#F8FAFC');
         const hover = this.game.ui?.hoverNode === node;
         mesh.scale.setScalar(hover ? 1.35 : 1);
+        const terrain = this.game.physics.terrain;
+        const buried = terrain ? node.y < terrain.surfaceY(node.x) - 0.05 : false;
+        mesh.material.depthTest = !buried;
+        mesh.renderOrder = buried ? 3 : 0;
     }
 
     _upsertTransom(node) {
@@ -701,6 +718,10 @@ export class View3D {
         mesh.scale.set(1, BUILDING_DEPTH, 1);
         mesh.quaternion.setFromUnitVectors(Y_AXIS, new THREE.Vector3(0, 0, 1));
         mesh.visible = (node.connectedMembers || []).some(m => !m.isBroken);
+        const terrain = this.game.physics.terrain;
+        const buried = terrain ? node.y < terrain.surfaceY(node.x) - 0.05 : false;
+        mesh.material.depthTest = !buried;
+        mesh.renderOrder = buried ? 3 : 0;
     }
 
     _syncFacades() {

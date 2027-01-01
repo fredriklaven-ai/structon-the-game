@@ -50,6 +50,11 @@
                     <button class="icon-btn" id="btn-zoom-fit" title="Visa hela tomten, klyftor och tunnlar (0)">⤢</button>
                     <button class="icon-btn" id="btn-zoom-in" title="Zooma in (+)">+</button>
                 </div>
+                <div class="zoom-cluster depth-cluster" title="Flytta byggplanet i djupled">
+                    <button class="icon-btn" id="btn-depth-back" title="Byggplan bakåt ([)">⟨</button>
+                    <span class="depth-readout" id="hud-build-z">0 m</span>
+                    <button class="icon-btn" id="btn-depth-fwd" title="Byggplan framåt (])">⟩</button>
+                </div>
                 <div class="hud-invig" id="build-controls">
                     <button class="btn btn-primary btn-invig" id="btn-start-test" title="Starta besiktning och katastroftest">
                         Invig projektet
@@ -71,7 +76,7 @@
             <span class="brief-kicker">Byggherrens uppdrag</span>
             <strong id="hud-brief-goal">Leverera 6.5 m bygghöjd inom 320 000 kr</strong>
             <span id="hud-brief-scenario">Lastfall: Höststorm &amp; Regn</span>
-            <span class="camera-hint">Höger mus: orbit · Scroll: zoom · Dra: bygg i 3D</span>
+            <span class="camera-hint">Höger mus: orbit · Scroll: zoom · [ ] byggplan · Dra: bygg i 3D</span>
         </div>
 
         <!-- VÄNSTER VERKTYGSLÅDA -->

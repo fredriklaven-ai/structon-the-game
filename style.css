@@ -213,6 +213,14 @@ body, html {
     font-weight: 700;
 }
 
+.depth-readout {
+    min-width: 2.6rem;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #E2E8F0;
+}
+
 .hud-invig {
     display: flex;
     align-items: center;

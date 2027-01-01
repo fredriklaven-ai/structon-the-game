@@ -784,6 +784,10 @@ export class StructonGame {
         if (zoomOut) zoomOut.addEventListener('click', () => { this.audio.init(); this.ui.zoomBy(0.8); });
         if (zoomIn) zoomIn.addEventListener('click', () => { this.audio.init(); this.ui.zoomBy(1.25); });
         if (zoomFit) zoomFit.addEventListener('click', () => { this.audio.init(); this.ui.fitOverview(); });
+        const depthBack = document.getElementById('btn-depth-back');
+        const depthFwd = document.getElementById('btn-depth-fwd');
+        if (depthBack) depthBack.addEventListener('click', () => { this.audio.init(); this.ui.nudgeBuildZ(-this.ui.gridSize); });
+        if (depthFwd) depthFwd.addEventListener('click', () => { this.audio.init(); this.ui.nudgeBuildZ(this.ui.gridSize); });
 
         // Undo & Clear
         const undoBtn = document.getElementById('btn-undo');

@@ -12,9 +12,9 @@ Spela spelet direkt i webbläsaren eller på mobilen:
 I **Structon The Game** är du **byggherren**. Du tar emot uppdraget, håller budgeten, väljer material och grundläggning och låter konstruktionen prövas. Spelet är ett 3D-strategispel i webbläsaren (Three.js) med samma bärverksregler som tidigare: stomme, mark, laster, Hammurabi och besiktning.
 
 ### 🌟 Funktioner
-- **3D-vy med Three.js**: Orbitkamera, skuggor, geologisk genomskärning och volymetriska stommar. Bygget sker på konstruktionsplanet; fysiken är densamma som tidigare.
+- **3D-vy med Three.js**: Orbitkamera, skuggor, geologisk genomskärning och stommar med noder i x, y och z. Byggplanet flyttas i djupled med [ ] eller djupknapparna.
 - **Byggherrens strategi**: Budget, målhöjd, materialval, grundläggning och lastfall. Invigning kräver Hammurabi-intyg.
-- **Realistisk bärverksmotor**: Beräknar spänningar (drag, tryck, knäckning) i realtid med färgkodad spännings-heatmap.
+- **Realistisk bärverksmotor**: 3D-fjäderverk med laster och stabilitet i x, y och z. Spänningar (drag, tryck, knäckning) visas i realtid med färgkodad heatmap.
 - **Flera Byggnadsmaterial**:
   - 🧱 **Platsgjuten betong**: Hög tryckhållfasthet för grundplattor och källare.
   - 🏢 **Armerad betong**: Tål både högt tryck och dragkrafter för pelare och bjälklag.

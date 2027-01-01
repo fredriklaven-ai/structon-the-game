@@ -9,6 +9,7 @@ import {
     CONSTRUCTION_PLANE_Z,
     physicsToWorld,
     worldToPhysics,
+    clampBuildZ,
     memberThicknessMeters,
     byggherreBrief,
     defaultCameraRig,
@@ -23,17 +24,23 @@ import {
 import { LEVELS } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
 
-test('fysikens 2D-punkt ligger på konstruktionsplanet i 3D', () => {
-    const w = physicsToWorld(3.5, 6.4);
+test('fysikens punkt behåller djupet i 3D', () => {
+    const w = physicsToWorld(3.5, 6.4, 4.2);
     assert.equal(w.x, 3.5);
     assert.equal(w.y, 6.4);
-    assert.equal(w.z, CONSTRUCTION_PLANE_Z);
-    const back = worldToPhysics(w.x, w.y);
+    assert.equal(w.z, 4.2);
+    const back = worldToPhysics(w.x, w.y, w.z);
     assert.equal(back.x, 3.5);
     assert.equal(back.y, 6.4);
+    assert.equal(back.z, 4.2);
+    const origin = physicsToWorld(1, 2);
+    assert.equal(origin.z, CONSTRUCTION_PLANE_Z);
 });
 
-test('byggnaden har ett verkligt djup så stommen blir en volym', () => {
+test('byggplanet kan flyttas i djupled inom tomten', () => {
+    assert.equal(clampBuildZ(4), 4);
+    assert.equal(clampBuildZ(99), 18);
+    assert.equal(clampBuildZ(-99), -18);
     assert.ok(BUILDING_DEPTH >= 6, `förväntade husdjup, fick ${BUILDING_DEPTH}`);
 });
 
@@ -95,39 +102,34 @@ test('geologiska lager paras efter typ när kolumner skiljer sig', () => {
 
 test('nodmesh-id matchar exakt, inte som prefix', () => {
     const ids = nodeMeshIds('n12');
-    assert.deepEqual(ids, ['n12', 'n12:back', 'n12:span']);
+    assert.deepEqual(ids, ['n12']);
     assert.equal(ids.includes('n1'), false);
     assert.equal('n12'.startsWith('n1'), true);
 });
 
-test('synlig stomme vinner bara framför mark och konstruktionsplan', () => {
+test('synlig stomme vinner bara framför mark och fasad', () => {
     assert.equal(visibleStructureHit({
         meshDistance: 18,
-        planeDistance: 20,
         occluderDistance: 22
     }), true);
     assert.equal(visibleStructureHit({
         meshDistance: 24,
-        planeDistance: 20,
         occluderDistance: Infinity
-    }), false);
+    }), true);
     assert.equal(visibleStructureHit({
         meshDistance: 21,
-        planeDistance: 20,
         occluderDistance: 16
     }), false);
     assert.equal(visibleStructureHit({
         meshDistance: 18,
-        planeDistance: 20,
         occluderDistance: 16,
         drawnOnTop: true
     }), true);
     assert.equal(visibleStructureHit({
         meshDistance: 24,
-        planeDistance: 20,
         occluderDistance: 16,
         drawnOnTop: true
-    }), false);
+    }), true);
 });
 
 test('bara helt begravda delar eller pålar ritas genom marken', () => {

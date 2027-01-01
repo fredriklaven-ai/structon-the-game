@@ -1,21 +1,20 @@
 /**
  * STRUCTON THE GAME - 3D-koordinater och byggherrestrategi
- * Fysiken förblir 2D (x horisontellt, y uppåt). Vyn extruderar samma
- * stomme i djupled så konstruktionen syns som en volym.
+ * Noder och element lever i x, y och z. Byggplanet kan flyttas i djupled.
  */
 
 export const BUILDING_DEPTH = 7.2;
 export const SITE_HALF_DEPTH = 18;
 export const CONSTRUCTION_PLANE_Z = 0;
 
-/** Fysikens (x, y) → Three.js (x, y, z). */
+/** Fysikens (x, y, z) → Three.js (x, y, z). */
 export function physicsToWorld(x, y, z = CONSTRUCTION_PLANE_Z) {
     return { x, y, z };
 }
 
-/** Träff på konstruktionsplanet → fysikens 2D-koordinater. */
-export function worldToPhysics(wx, wy) {
-    return { x: wx, y: wy };
+/** Träff i 3D-scenen → fysikens koordinater. */
+export function worldToPhysics(wx, wy, wz = CONSTRUCTION_PLANE_Z) {
+    return { x: wx, y: wy, z: wz };
 }
 
 export function memberThicknessMeters(material) {
@@ -71,7 +70,7 @@ export function defaultCameraRig(targetHeight = 6.5) {
         yaw: 0.62,
         pitch: 0.58,
         distance: 32 + h * 0.9,
-        target: { x: 0, y: 1.4, z: BUILDING_DEPTH * 0.45 }
+        target: { x: 0, y: 1.4, z: 0 }
     };
 }
 
@@ -101,26 +100,22 @@ export function pairCutawayLayers(layersA = [], layersB = []) {
     return pairs;
 }
 
-/** Exakta mesh-id för en nod: fram, bak och tvärbalk. */
+/** Mesh-id för en nod i den riktiga 3D-stommen. */
 export function nodeMeshIds(nodeId) {
-    return [nodeId, `${nodeId}:back`, `${nodeId}:span`];
+    return [nodeId];
 }
 
 /**
- * En stomträff får bara vinna om den syns framför mark/fasad
- * och inte ligger bakom konstruktionsplanet.
+ * En stomträff får bara vinna om den syns framför mark/fasad.
+ * Djup i z begränsar inte träffen – noder bakom byggplanet ska gå att välja.
  */
 export function visibleStructureHit({
     meshDistance,
-    planeDistance = Infinity,
     occluderDistance = Infinity,
     drawnOnTop = false
 } = {}) {
     if (!Number.isFinite(meshDistance)) return false;
     if (!drawnOnTop && Number.isFinite(occluderDistance) && meshDistance > occluderDistance + 0.03) {
-        return false;
-    }
-    if (Number.isFinite(planeDistance) && meshDistance > planeDistance + 0.4) {
         return false;
     }
     return true;
@@ -135,4 +130,10 @@ export function memberShowsThroughTerrain(aY, bY, surfaceA, surfaceB, isPile = f
     const buriedB = bY < surfaceB - 0.05;
     if (buriedA && buriedB) return true;
     return !!isPile && (buriedA || buriedB);
+}
+
+export function clampBuildZ(z, halfDepth = SITE_HALF_DEPTH) {
+    const n = Number(z);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(-halfDepth, Math.min(halfDepth, n));
 }

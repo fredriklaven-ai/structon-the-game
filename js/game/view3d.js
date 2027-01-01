@@ -1,16 +1,16 @@
 /**
  * STRUCTON THE GAME - Three.js 3D-vy
  * Visar tomt, geologi, stomme, fasader och laster i en modern 3D-scen.
- * Byggplanet är z = 0; fysiken förblir 2D.
+ * Stommen ritas på nodernas verkliga z. Byggplanet kan flyttas i djupled.
  */
 
 import * as THREE from 'three';
 import { MATERIALS, getSoil } from '../engine/materials.js';
 import { stressHeatColor } from './ui.js';
 import {
-    BUILDING_DEPTH,
     SITE_HALF_DEPTH,
     CONSTRUCTION_PLANE_Z,
+    clampBuildZ,
     memberThicknessMeters,
     defaultCameraRig,
     clampPitch,
@@ -64,7 +64,8 @@ export class View3D {
 
         this.raycaster = new THREE.Raycaster();
         this.pointer = new THREE.Vector2();
-        this.constructionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -CONSTRUCTION_PLANE_Z);
+        this.buildZ = CONSTRUCTION_PLANE_Z;
+        this.constructionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -this.buildZ);
         this.hitPoint = new THREE.Vector3();
 
         this.terrainGroup = new THREE.Group();
@@ -187,9 +188,16 @@ export class View3D {
         this.yaw = rig.yaw;
         this.pitch = 0.50;
         this.distance = Math.max(rig.distance, overviewDistance(spanX, spanY, this.camera.fov));
-        this.target.set((minX + maxX) / 2, surf + Math.max(1.8, targetHeight * 0.48), BUILDING_DEPTH * 0.4);
+        this.target.set((minX + maxX) / 2, surf + Math.max(1.8, targetHeight * 0.48), 0);
         this._applyCamera();
         this.rebuildTerrain();
+    }
+
+    setBuildZ(z) {
+        this.buildZ = clampBuildZ(z);
+        this.constructionPlane.constant = -this.buildZ;
+        if (this.gridHelper) this.gridHelper.position.z = this.buildZ;
+        return this.buildZ;
     }
 
     screenToWorld(screenX, screenY) {
@@ -200,7 +208,9 @@ export class View3D {
         this.raycaster.setFromCamera(this.pointer, this.camera);
 
         const planeHit = this.raycaster.ray.intersectPlane(this.constructionPlane, this.hitPoint);
-        const planePoint = planeHit ? { x: this.hitPoint.x, y: this.hitPoint.y } : null;
+        const planePoint = planeHit
+            ? { x: this.hitPoint.x, y: this.hitPoint.y, z: this.buildZ }
+            : null;
         const planeDistance = planeHit
             ? this.camera.position.distanceTo(this.hitPoint)
             : Infinity;
@@ -227,19 +237,36 @@ export class View3D {
         collectMeshes(this.facadeGroup);
         const blocked = occluders.length ? this.raycaster.intersectObjects(occluders, false) : [];
         const occluderDistance = blocked.length ? blocked[0].distance : Infinity;
+        const terrainHit = blocked.find(hit => this.terrainGroup.getObjectById(hit.object.id) || this._isInGroup(hit.object, this.terrainGroup));
 
         for (const hit of picked) {
             const drawnOnTop = hit.object.material?.depthTest === false;
             if (visibleStructureHit({
                 meshDistance: hit.distance,
-                planeDistance,
                 occluderDistance,
                 drawnOnTop
             })) {
-                return { x: hit.point.x, y: hit.point.y };
+                return { x: hit.point.x, y: hit.point.y, z: hit.point.z };
             }
         }
+
+        if (terrainHit && terrainHit.distance + 0.05 < planeDistance) {
+            const terrain = this.game.physics.terrain;
+            const x = terrainHit.point.x;
+            const z = terrainHit.point.z;
+            const y = terrain ? terrain.surfaceY(x) : terrainHit.point.y;
+            return { x, y, z };
+        }
         return planePoint;
+    }
+
+    _isInGroup(obj, group) {
+        let cur = obj;
+        while (cur) {
+            if (cur === group) return true;
+            cur = cur.parent;
+        }
+        return false;
     }
 
     rebuildTerrain() {
@@ -572,7 +599,7 @@ export class View3D {
         }
         const size = 28;
         this.gridHelper = new THREE.GridHelper(size, size, '#7DD3FC', '#1E3A4C');
-        this.gridHelper.position.set(0, terrain.surfaceY(0) + 0.04, BUILDING_DEPTH / 2);
+        this.gridHelper.position.set(0, terrain.surfaceY(0) + 0.04, this.buildZ);
         this.gridHelper.material.transparent = true;
         this.gridHelper.material.opacity = 0.22;
         this.scene.add(this.gridHelper);
@@ -620,12 +647,10 @@ export class View3D {
         for (const m of physics.members) {
             if (m.isBroken) continue;
             liveMembers.add(m.id);
-            this._upsertMember(m, 0, showStress);
-            this._upsertMember(m, BUILDING_DEPTH, showStress, true);
+            this._upsertMember(m, showStress);
         }
         for (const [id, mesh] of this.memberMeshes) {
-            const baseId = id.replace(/:back$/, '');
-            if (!liveMembers.has(baseId) && !liveMembers.has(id)) {
+            if (!liveMembers.has(id)) {
                 this.structureGroup.remove(mesh);
                 mesh.geometry.dispose();
                 mesh.material.dispose();
@@ -633,14 +658,10 @@ export class View3D {
             }
         }
 
-        // Tvärbalkar i djupled så stommen läses som en volym
-        const nodeZs = physics.nodes;
         const liveNodes = new Set();
-        for (const n of nodeZs) {
+        for (const n of physics.nodes) {
             liveNodes.add(n.id);
-            this._upsertNode(n, 0);
-            this._upsertNode(n, BUILDING_DEPTH, true);
-            this._upsertTransom(n);
+            this._upsertNode(n);
         }
         const liveMeshIds = new Set();
         for (const nid of liveNodes) {
@@ -663,8 +684,8 @@ export class View3D {
         }
     }
 
-    _upsertMember(member, z, showStress, back = false) {
-        const id = back ? `${member.id}:back` : member.id;
+    _upsertMember(member, showStress) {
+        const id = member.id;
         let mesh = this.memberMeshes.get(id);
         const thickness = memberThicknessMeters(member.material);
         if (!mesh) {
@@ -679,8 +700,8 @@ export class View3D {
         }
         const a = member.nodeA;
         const b = member.nodeB;
-        const start = new THREE.Vector3(a.x, a.y, z);
-        const end = new THREE.Vector3(b.x, b.y, z);
+        const start = new THREE.Vector3(a.x, a.y, a.z || 0);
+        const end = new THREE.Vector3(b.x, b.y, b.z || 0);
         const dir = end.clone().sub(start);
         const rawLen = dir.length();
         if (rawLen < 1e-4) {
@@ -698,8 +719,8 @@ export class View3D {
         mesh.material.emissive = showStress && member.stressRatio > 0.9
             ? new THREE.Color('#7F1D1D')
             : new THREE.Color('#000000');
-        mesh.material.transparent = !!back;
-        mesh.material.opacity = back ? 0.92 : 1;
+        mesh.material.transparent = false;
+        mesh.material.opacity = 1;
         const terrain = this.game.physics.terrain;
         const buried = terrain
             ? memberShowsThroughTerrain(
@@ -715,8 +736,8 @@ export class View3D {
         mesh.visible = true;
     }
 
-    _upsertNode(node, z, back = false) {
-        const id = back ? `${node.id}:back` : node.id;
+    _upsertNode(node) {
+        const id = node.id;
         let mesh = this.nodeMeshes.get(id);
         if (!mesh) {
             mesh = new THREE.Mesh(
@@ -727,33 +748,12 @@ export class View3D {
             this.structureGroup.add(mesh);
             this.nodeMeshes.set(id, mesh);
         }
-        mesh.position.set(node.x, node.y, z);
+        mesh.position.set(node.x, node.y, node.z || 0);
         if (node.fixed) mesh.material.color.set('#E11D48');
         else if (node.soilType === 'soft_clay' || node.soilType === 'wet_soft_clay') mesh.material.color.set('#D97706');
         else mesh.material.color.set('#F8FAFC');
         const hover = this.game.ui?.hoverNode === node;
         mesh.scale.setScalar(hover ? 1.35 : 1);
-        const terrain = this.game.physics.terrain;
-        const buried = terrain ? node.y < terrain.surfaceY(node.x) - 0.05 : false;
-        mesh.material.depthTest = !buried;
-        mesh.renderOrder = buried ? 3 : 0;
-    }
-
-    _upsertTransom(node) {
-        const id = `${node.id}:span`;
-        let mesh = this.nodeMeshes.get(id);
-        if (!mesh) {
-            mesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.07, 0.07, 1, 6),
-                new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.6 })
-            );
-            this.structureGroup.add(mesh);
-            this.nodeMeshes.set(id, mesh);
-        }
-        mesh.position.set(node.x, node.y, BUILDING_DEPTH / 2);
-        mesh.scale.set(1, BUILDING_DEPTH, 1);
-        mesh.quaternion.setFromUnitVectors(Y_AXIS, new THREE.Vector3(0, 0, 1));
-        mesh.visible = (node.connectedMembers || []).some(m => !m.isBroken);
         const terrain = this.game.physics.terrain;
         const buried = terrain ? node.y < terrain.surfaceY(node.x) - 0.05 : false;
         mesh.material.depthTest = !buried;
@@ -773,7 +773,7 @@ export class View3D {
         const progress = state === 'cladding' ? this.game.facadeProgress : 1;
         const seeThrough = state === 'test' || state === 'report';
         const key = `${state}:${Number(progress).toFixed(3)}:${seeThrough}:${rooms.map(room =>
-            `${room.leftX}:${room.rightX}:${room.topY}:${room.bottomY}:${room.style || ''}`
+            `${room.leftX}:${room.rightX}:${room.minZ}:${room.maxZ}:${room.topY}:${room.bottomY}:${room.style || ''}`
         ).join('|')}`;
         if (key === this.facadeKey) return;
         this.facadeKey = key;
@@ -797,7 +797,9 @@ export class View3D {
     _addFacadeBay(room, progress, style, seeThrough) {
         const w = Math.max(0.4, room.rightX - room.leftX);
         const h = Math.max(0.4, (room.topY - room.bottomY) * progress);
-        const d = BUILDING_DEPTH;
+        const z0 = Number.isFinite(room.minZ) ? room.minZ : 0;
+        const z1 = Number.isFinite(room.maxZ) ? room.maxZ : z0;
+        const d = Math.max(0.18, z1 - z0);
         const palette = this._facadePalette(style);
         const opacity = seeThrough ? 0.38 : 0.94;
         const mat = new THREE.MeshStandardMaterial({
@@ -817,15 +819,15 @@ export class View3D {
 
         const cx = (room.leftX + room.rightX) / 2;
         const cy = room.bottomY + h / 2;
-        const cz = d / 2;
+        const cz = (z0 + z1) / 2;
 
         const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), mat);
-        front.position.set(cx, cy, -0.08);
+        front.position.set(cx, cy, z0 - 0.08);
         front.castShadow = !seeThrough;
         this.facadeGroup.add(front);
 
         const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), mat.clone());
-        back.position.set(cx, cy, d + 0.08);
+        back.position.set(cx, cy, z1 + 0.08);
         this.facadeGroup.add(back);
 
         const left = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, d), mat.clone());
@@ -837,7 +839,7 @@ export class View3D {
         this.facadeGroup.add(right);
 
         const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, h * 0.48, 0.06), glass);
-        win.position.set(cx, cy + h * 0.04, -0.16);
+        win.position.set(cx, cy + h * 0.04, z0 - 0.16);
         this.facadeGroup.add(win);
 
         if (progress > 0.98) {
@@ -865,14 +867,14 @@ export class View3D {
         const start = ui.dragStartNode;
         const world = ui.currentPointerWorld;
         if (!world) return;
-        const nearest = this.game.physics.findNearestNode(world.x, world.y, ui.snapRadius);
+        const nearest = this.game.physics.findNearestNode(world.x, world.y, ui.snapRadius, world.z ?? ui.buildZ);
         const target = nearest || ui.snapToGrid(world);
         const geo = new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(start.x, start.y, 0),
-            new THREE.Vector3(target.x, target.y, 0)
+            new THREE.Vector3(start.x, start.y, start.z || 0),
+            new THREE.Vector3(target.x, target.y, target.z || 0)
         ]);
         const matDef = MATERIALS[ui.selectedMaterial] || MATERIALS.wood;
-        const span = Math.hypot(target.x - start.x, target.y - start.y);
+        const span = Math.hypot(target.x - start.x, target.y - start.y, (target.z || 0) - (start.z || 0));
         const line = new THREE.Line(geo, new THREE.LineDashedMaterial({
             color: span > matDef.maxSpan ? '#EF4444' : '#38BDF8',
             dashSize: 0.35,

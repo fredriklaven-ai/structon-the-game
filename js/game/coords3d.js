@@ -132,6 +132,32 @@ export function memberShowsThroughTerrain(aY, bY, surfaceA, surfaceB, isPile = f
     return !!isPile && (buriedA || buriedB);
 }
 
+/**
+ * Markklick ska landa under pekaren på den synliga ytan.
+ * Djupet styrs av byggplanet. Skärningsytor under markytan får användas
+ * för pålspetsar; ett klick på markytan ska inte följa strålen ned i marken.
+ */
+export function groundBuildPoint({
+    terrainX,
+    terrainY,
+    surfaceY,
+    buildZ,
+    planeY = null,
+    allowBelow = false
+} = {}) {
+    const x = Number(terrainX);
+    const hitY = Number(terrainY);
+    const surface = Number(surfaceY);
+    const z = clampBuildZ(buildZ);
+    if (!Number.isFinite(x) || !Number.isFinite(hitY) || !Number.isFinite(surface)) return null;
+    const plane = Number(planeY);
+    if (allowBelow && Number.isFinite(plane) && plane < surface - 0.15) {
+        return { x, y: plane, z };
+    }
+    const cutaway = hitY < surface - 0.08;
+    return { x, y: cutaway ? hitY : surface, z };
+}
+
 export function clampBuildZ(z, halfDepth = SITE_HALF_DEPTH) {
     const n = Number(z);
     if (!Number.isFinite(n)) return 0;

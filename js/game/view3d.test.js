@@ -19,7 +19,8 @@ import {
     pairCutawayLayers,
     nodeMeshIds,
     visibleStructureHit,
-    memberShowsThroughTerrain
+    memberShowsThroughTerrain,
+    groundBuildPoint
 } from './coords3d.js';
 import { LEVELS } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
@@ -130,6 +131,43 @@ test('synlig stomme vinner bara framför mark och fasad', () => {
         occluderDistance: 16,
         drawnOnTop: true
     }), true);
+});
+
+test('markklick landar på ytan under pekaren och behåller byggdjupet', () => {
+    const ground = groundBuildPoint({
+        terrainX: 2.4,
+        terrainY: 0.1,
+        surfaceY: 0.1,
+        buildZ: 4
+    });
+    assert.equal(ground.x, 2.4);
+    assert.equal(ground.y, 0.1);
+    assert.equal(ground.z, 4);
+    const buriedRay = groundBuildPoint({
+        terrainX: 2.4,
+        terrainY: -1.8,
+        surfaceY: 0.1,
+        buildZ: 4
+    });
+    assert.equal(buriedRay.y, -1.8, 'skärningsyta under mark ska kunna ge pålspets');
+    const surfaceClick = groundBuildPoint({
+        terrainX: -1.2,
+        terrainY: 0.4,
+        surfaceY: 0.4,
+        buildZ: -3
+    });
+    assert.ok(surfaceClick.y >= 0.4 - 1e-9, 'klick på markytan ska inte begravas');
+    const pileTip = groundBuildPoint({
+        terrainX: 1.5,
+        terrainY: 0.2,
+        surfaceY: 0.2,
+        buildZ: 4,
+        planeY: -3.4,
+        allowBelow: true
+    });
+    assert.equal(pileTip.x, 1.5);
+    assert.equal(pileTip.y, -3.4);
+    assert.equal(pileTip.z, 4);
 });
 
 test('bara helt begravda delar eller pålar ritas genom marken', () => {

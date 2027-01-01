@@ -1157,25 +1157,35 @@ export class PhysicsEngine {
         const fronts = rooms.filter(room => (room.rightX - room.leftX) >= 1.2);
         const source = fronts.length ? fronts : rooms;
         const merged = [];
+        const overlaps = (a, b) =>
+            a.floorLevel === b.floorLevel &&
+            Math.abs(a.bottomY - b.bottomY) < 0.45 &&
+            Math.abs(a.topY - b.topY) < 0.45 &&
+            Math.min(a.rightX, b.rightX) - Math.max(a.leftX, b.leftX) > 0.6;
+        const absorb = (bay, room) => {
+            bay.leftX = Math.min(bay.leftX, room.leftX);
+            bay.rightX = Math.max(bay.rightX, room.rightX);
+            bay.minZ = Math.min(bay.minZ ?? 0, room.minZ ?? 0);
+            bay.maxZ = Math.max(bay.maxZ ?? 0, room.maxZ ?? 0);
+            bay.bottomY = Math.min(bay.bottomY, room.bottomY);
+            bay.topY = Math.max(bay.topY, room.topY);
+            bay.width = bay.rightX - bay.leftX;
+        };
         for (const room of source) {
-            const existing = merged.find(bay =>
-                bay.floorLevel === room.floorLevel &&
-                Math.abs(bay.bottomY - room.bottomY) < 0.45 &&
-                Math.abs(bay.topY - room.topY) < 0.45 &&
-                Math.min(bay.rightX, room.rightX) - Math.max(bay.leftX, room.leftX) > 0.6
-            );
-            if (existing) {
-                existing.leftX = Math.min(existing.leftX, room.leftX);
-                existing.rightX = Math.max(existing.rightX, room.rightX);
-                existing.minZ = Math.min(existing.minZ ?? 0, room.minZ ?? 0);
-                existing.maxZ = Math.max(existing.maxZ ?? 0, room.maxZ ?? 0);
-                existing.width = existing.rightX - existing.leftX;
-            } else {
+            const hits = merged.filter(bay => overlaps(bay, room));
+            if (!hits.length) {
                 merged.push({
                     ...room,
                     minZ: room.minZ ?? 0,
                     maxZ: room.maxZ ?? 0
                 });
+                continue;
+            }
+            const target = hits[0];
+            absorb(target, room);
+            for (const extra of hits.slice(1)) {
+                absorb(target, extra);
+                merged.splice(merged.indexOf(extra), 1);
             }
         }
         return merged;

@@ -57,6 +57,27 @@ test('fram- och bakfack blir en fasadvolym i djupled', () => {
     assert.ok(bays[0].rightX - bays[0].leftX >= 3.5);
 });
 
+test('ett brett bakfack slår ihop överlappande framfack', () => {
+    const physics = new PhysicsEngine();
+    const addBay = (x0, x1, z) => {
+        const a0 = physics.addNode(x0, 0, true, 'stiff_soil', z);
+        const b0 = physics.addNode(x1, 0, true, 'stiff_soil', z);
+        const a1 = physics.addNode(x0, 3.2, false, null, z);
+        const b1 = physics.addNode(x1, 3.2, false, null, z);
+        physics.addMember(a0, a1, 'wood');
+        physics.addMember(b0, b1, 'wood');
+        physics.addMember(a0, b0, 'wood');
+        physics.addMember(a1, b1, 'wood');
+    };
+    addBay(0, 3, 0);
+    addBay(3, 6, 0);
+    addBay(0, 6, 4);
+    const bays = physics.getFacadeBays('wood');
+    assert.equal(bays.length, 1, `förväntade ett sammanslaget fack, fick ${bays.length}`);
+    assert.ok(bays[0].rightX - bays[0].leftX >= 5.5);
+    assert.ok((bays[0].maxZ - bays[0].minZ) >= 3.5);
+});
+
 test('fasadbås saknas när stommen inte bildar slutna fack', () => {
     const physics = new PhysicsEngine();
     const a = physics.addNode(0, 0, true);

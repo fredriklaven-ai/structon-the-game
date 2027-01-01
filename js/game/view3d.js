@@ -19,7 +19,8 @@ import {
     pairCutawayLayers,
     nodeMeshIds,
     visibleStructureHit,
-    memberShowsThroughTerrain
+    memberShowsThroughTerrain,
+    groundBuildPoint
 } from './coords3d.js';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -245,8 +246,31 @@ export class View3D {
             }
         }
 
-        // Byggplanet styr både djup och höjd, även under mark för pålspetsar.
+        const nearestOccluder = blocked[0];
+        if (nearestOccluder && this._isInGroup(nearestOccluder.object, this.terrainGroup)) {
+            const terrain = this.game.physics.terrain;
+            const x = nearestOccluder.point.x;
+            const pileDrag = this.game.ui?.activeTool === 'pile' && this.game.ui?.isInteracting;
+            const point = groundBuildPoint({
+                terrainX: x,
+                terrainY: nearestOccluder.point.y,
+                surfaceY: terrain ? terrain.surfaceY(x) : nearestOccluder.point.y,
+                buildZ: this.buildZ,
+                planeY: planePoint?.y,
+                allowBelow: pileDrag
+            });
+            if (point) return point;
+        }
         return planePoint;
+    }
+
+    _isInGroup(obj, group) {
+        let cur = obj;
+        while (cur) {
+            if (cur === group) return true;
+            cur = cur.parent;
+        }
+        return false;
     }
 
     rebuildTerrain() {

@@ -5,6 +5,7 @@
  */
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
+import { CITY_PLOTS, LANDMASSES, ROADS } from './city.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -180,6 +181,14 @@ export class UIManager {
 
         window.addEventListener('keydown', (e) => {
             if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+            if (this.game.gameState === 'drive') {
+                if (this.setDriveKey(e.key, true)) e.preventDefault();
+                if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+                    e.preventDefault();
+                    this.game.openNearbyPlot();
+                }
+                return;
+            }
             if (e.key === '-' || e.key === '_') {
                 e.preventDefault();
                 this.zoomBy(0.8);
@@ -197,6 +206,21 @@ export class UIManager {
                 this.nudgeBuildZ(this.gridSize);
             }
         });
+        window.addEventListener('keyup', (e) => {
+            this.setDriveKey(e.key, false);
+        });
+    }
+
+    setDriveKey(key, down) {
+        const keys = this.game.driveKeys;
+        if (!keys) return false;
+        if (key === 'ArrowUp' || key === 'w' || key === 'W') keys.forward = down;
+        else if (key === 'ArrowDown' || key === 's' || key === 'S') keys.back = down;
+        else if (key === 'ArrowLeft' || key === 'a' || key === 'A') keys.left = down;
+        else if (key === 'ArrowRight' || key === 'd' || key === 'D') keys.right = down;
+        else if (key === ' ') keys.brake = down;
+        else return false;
+        return true;
     }
 
     layoutChrome() {
@@ -879,10 +903,62 @@ export class UIManager {
         this.game.physics.calculateStats();
     }
 
+    renderDriveFallback(ctx, width, height) {
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#2f6d86';
+        ctx.fillRect(0, 0, width, height);
+        const car = this.game.company?.car || { x: 6, z: 72, heading: Math.PI / 2 };
+        const scale = Math.min(width, height) / 90;
+        const toScreen = (x, z) => ({
+            x: width / 2 + (x - car.x) * scale,
+            y: height / 2 + (z - car.z) * scale
+        });
+        ctx.fillStyle = '#6d7f58';
+        for (const land of LANDMASSES) {
+            const p = toScreen(land.x, land.z);
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, land.rx * scale, land.rz * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#2c3036';
+        ctx.lineWidth = Math.max(6, 10 * scale);
+        for (const road of ROADS) {
+            const a = toScreen(road.x1, road.z1);
+            const b = toScreen(road.x2, road.z2);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+        }
+        for (const site of Object.values(CITY_PLOTS)) {
+            const p = toScreen(site.x, site.z);
+            ctx.fillStyle = site.zone === 'city' ? '#8a8178' : '#7f9458';
+            ctx.fillRect(p.x - 10 * scale, p.y - 8 * scale, 20 * scale, 16 * scale);
+        }
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        // Canvas vrider medurs. Ökad kurs svänger bilen moturs på den här kartan.
+        ctx.rotate(-(car.heading || 0));
+        ctx.fillStyle = '#1f4f78';
+        ctx.fillRect(-0.9 * scale, -2.1 * scale, 1.8 * scale, 4.2 * scale);
+        ctx.fillStyle = '#9eb6c8';
+        ctx.fillRect(-0.7 * scale, 0.4 * scale, 1.4 * scale, 1.1 * scale);
+        ctx.restore();
+    }
+
     // ==========================================
     // RENDERINGSLOOP
     // ==========================================
     render() {
+        if (this.game.gameState === 'drive' && this.game.cityView && this.view3d) {
+            this.game.cityView.render(
+                this.game.company.car,
+                this.view3d.displayWidth || this.canvas.clientWidth,
+                this.view3d.displayHeight || this.canvas.clientHeight
+            );
+            return;
+        }
         if (this.view3d) {
             this.view3d.render();
             return;
@@ -891,6 +967,11 @@ export class UIManager {
         if (!ctx) return;
         const width = this.displayWidth;
         const height = this.displayHeight;
+
+        if (this.game.gameState === 'drive') {
+            this.renderDriveFallback(ctx, width, height);
+            return;
+        }
 
         ctx.clearRect(0, 0, width, height);
 

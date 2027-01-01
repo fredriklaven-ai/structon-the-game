@@ -11,7 +11,15 @@ import { LEVELS, SANDBOX_LEVEL, facadeStyleForLevel } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
 import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
 import { View3D } from './view3d.js';
+import { CityView } from './city-view.js';
 import { byggherreBrief } from './coords3d.js';
+import {
+    createCar,
+    driveInputFromKeys,
+    nearestPlot,
+    plotSite,
+    stepCar
+} from './city.js';
 import {
     PLOTS,
     USES,
@@ -26,7 +34,10 @@ import {
     useById,
     usesForPlot,
     checkDevelopmentConstraints,
-    settleProject
+    settleProject,
+    needsAgreement,
+    hasAgreement,
+    signAgreement
 } from './development.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
@@ -53,6 +64,9 @@ export class StructonGame {
         }
         this.ui = new UIManager(this, this.canvas);
         if (this.view3d) this.ui.attachView3D(this.view3d);
+        this.cityView = this.view3d ? new CityView(this.view3d.renderer) : null;
+        this.driveKeys = { forward: false, back: false, left: false, right: false, brake: false };
+        this.nearbyPlotId = null;
 
         // Speltillstånd
         this.gameState = 'build'; // 'build', 'oath', 'cladding', 'test', 'simulate', 'report'
@@ -82,6 +96,8 @@ export class StructonGame {
         // Spelardata och framsteg
         this.userProgress = this.loadUserProgress();
         this.company = this.loadCompany();
+        if (!this.company.car) this.company.car = createCar();
+        if (!this.company.agreements) this.company.agreements = [];
         this.developmentMode = false;
 
         this.initCallbacks();
@@ -140,6 +156,8 @@ export class StructonGame {
                 cash: Number.isFinite(cash) ? cash : createCompany().cash,
                 ownedPlotIds: parsed.ownedPlotIds || [],
                 completed,
+                agreements: parsed.agreements || [],
+                car: createCar(parsed.car),
                 active: activeDone ? null : active
             };
         } catch (e) {
@@ -153,6 +171,8 @@ export class StructonGame {
                 cash: this.company.cash,
                 ownedPlotIds: this.company.ownedPlotIds,
                 completed: this.company.completed,
+                agreements: this.company.agreements || [],
+                car: this.company.car || createCar(),
                 active: this.company.active
             }));
         } catch (e) {
@@ -173,7 +193,8 @@ export class StructonGame {
         if (!this.developmentMode || !this.company.active) return;
         const plot = plotById(this.company.active.plotId);
         if (!plot) return;
-        const lead = (this.company.active.orderedMaterials || []).length * plot.materialLeadDays;
+        const agreementDays = plot.zone === 'development' ? (plot.agreement?.days || 0) : 0;
+        const lead = agreementDays + (this.company.active.orderedMaterials || []).length * plot.materialLeadDays;
         let built = 0;
         for (const member of this.physics.members) {
             if (member.isBroken) continue;
@@ -195,7 +216,7 @@ export class StructonGame {
         if (startBtn) {
             startBtn.onclick = () => {
                 modal.style.display = 'none';
-                this.showMarket();
+                this.enterCity();
             };
         }
     }
@@ -205,6 +226,7 @@ export class StructonGame {
         this.developmentMode = true;
         this.gameState = 'market';
         this.isPaused = true;
+        this.clearDriveKeys();
         const modal = document.getElementById('market-modal');
         if (!modal) return;
         const cash = this.company.cash.toLocaleString('sv-SE');
@@ -214,12 +236,16 @@ export class StructonGame {
             const owned = this.company.ownedPlotIds.includes(plot.id);
             const blocked = !!activePlotId && activePlotId !== plot.id && !done;
             const canContinue = owned && !done && !blocked;
-            const affordable = this.company.cash >= plot.price && !done && !owned && !blocked;
+            const agreementDue = plot.zone === 'development' && !this.company.agreements?.includes(plot.id)
+                ? (plot.agreement?.cost || 0)
+                : 0;
+            const affordable = this.company.cash >= plot.price + agreementDue && !done && !owned && !blocked;
             const enabled = canContinue || affordable;
             return `
                 <article class="plot-card ${enabled ? '' : 'locked'}">
                     <h3>${plot.name}</h3>
-                    <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²</p>
+                    <p class="plot-zone">${plot.zone === 'city' ? 'Stad · riven tomt' : 'Exploateringsområde · avtal krävs'}</p>
+                    <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²${agreementDue ? ` · avtal ${agreementDue.toLocaleString('sv-SE')} kr` : ''}</p>
                     <p>Grund: ${plot.foundation} · Tid: ${plot.deadlineDays} dagar · Bygglov: ${plot.maxFloors} våningar</p>
                     <p>Olycksrisk: ${Math.round(plot.accidentRisk * 100)}% ${plot.accidentKind}</p>
                     <p class="plot-problems">${plot.problems.join(' · ')}</p>
@@ -238,9 +264,10 @@ export class StructonGame {
                     <h2>Fastighetsmarknad</h2>
                     <strong>${cash} kr</strong>
                 </div>
-                <p class="market-lead">Köp en tomt, välj användning och res en 3D-stomme inom bygglov, tid och risk.</p>
+                <p class="market-lead">Kör till tomten. Stadstomter är rivna kvarter. Utanför staden krävs exploateringsavtal. Köp bara när bilen står vid tomten.</p>
                 <div class="plot-grid">${cards}</div>
                 ${resumeBtn}
+                <button class="btn btn-secondary" id="market-drive-btn">Tillbaka till bilen</button>
                 <button class="btn btn-secondary" id="market-campaign-btn">Kampanjuppdrag</button>
             </div>
         `;
@@ -255,10 +282,10 @@ export class StructonGame {
                 || this.marketReturnState === 'oath'
                 || this.marketReturnState === 'simulate';
             if (interrupted) this.stopTest(true);
-            else {
-                this.isPaused = false;
-                this.gameState = 'build';
-            }
+            else this.resumeBuildFromMarket();
+        });
+        document.getElementById('market-drive-btn')?.addEventListener('click', () => {
+            this.enterCity();
         });
         document.getElementById('market-campaign-btn')?.addEventListener('click', () => {
             modal.style.display = 'none';
@@ -275,13 +302,22 @@ export class StructonGame {
             && this.currentLevel?.development?.plotId === plotId
             && this.physics.members.length > 0;
         if (buildingSame) {
-            document.getElementById('market-resume-btn')?.click();
-            const modal = document.getElementById('market-modal');
-            if (modal && modal.style.display !== 'none') {
-                modal.style.display = 'none';
-                this.isPaused = false;
-                this.gameState = 'build';
-            }
+            const interrupted = this.marketReturnState === 'cladding'
+                || this.marketReturnState === 'test'
+                || this.marketReturnState === 'oath'
+                || this.marketReturnState === 'simulate';
+            if (interrupted) {
+                const modal = document.getElementById('market-modal');
+                if (modal) modal.style.display = 'none';
+                this.clearDriveKeys();
+                this.setDriveChrome(false);
+                this.stopTest(true);
+            } else this.resumeBuildFromMarket();
+            return;
+        }
+        const near = nearestPlot(this.company.car?.x || 0, this.company.car?.z || 0);
+        if (!near || near.id !== plotId) {
+            this.showToast('Kör fram till tomten innan du köper eller fortsätter.');
             return;
         }
         const result = owned ? resumePlot(this.company, plotId) : buyPlot(this.company, plotId);
@@ -290,11 +326,53 @@ export class StructonGame {
             return;
         }
         this.saveCompany();
+        if (needsAgreement(result.plot) && !hasAgreement(this.company, plotId)) {
+            this.showAgreement(result.plot);
+            return;
+        }
         if (this.company.active?.useId) {
             this.beginPropertyProject(plotId, this.company.active.useId);
             return;
         }
         this.showUsePicker(result.plot);
+    }
+
+    showAgreement(plot) {
+        const modal = document.getElementById('market-modal');
+        if (!modal || !plot) return;
+        const agreement = plot.agreement || {};
+        modal.innerHTML = `
+            <div class="modal-content market-panel">
+                <div class="card-header">
+                    <h2>Exploateringsavtal</h2>
+                    <strong>${this.company.cash.toLocaleString('sv-SE')} kr</strong>
+                </div>
+                <p class="market-lead">${plot.name} ligger utanför staden. Kommunen kräver avtal innan området får bebyggas.</p>
+                <p>Avgiften är ${(agreement.cost || 0).toLocaleString('sv-SE')} kr och tar ${agreement.days || 0} dagar.</p>
+                <p class="plot-problems">${(agreement.includes || []).join(' · ')}</p>
+                <button class="btn btn-primary" id="sign-agreement-btn">Teckna exploateringsavtal</button>
+                <button class="btn btn-secondary" id="agreement-drive-btn">Tillbaka till bilen</button>
+            </div>
+        `;
+        modal.style.display = 'flex';
+        document.getElementById('agreement-drive-btn')?.addEventListener('click', () => {
+            if (this.company.active?.plotId === plot.id && !this.company.active.useId && !hasAgreement(this.company, plot.id)) {
+                this.company.active = null;
+                this.saveCompany();
+            }
+            this.enterCity();
+        });
+        document.getElementById('sign-agreement-btn')?.addEventListener('click', () => {
+            const signed = signAgreement(this.company, plot.id);
+            if (!signed.ok) {
+                this.showToast(signed.reason);
+                return;
+            }
+            this.saveCompany();
+            this.showToast(signed.already ? 'Avtalet är redan tecknat.' : `Exploateringsavtal tecknat. ${signed.days} dagar räknas mot tidsfristen.`);
+            if (this.company.active?.useId) this.beginPropertyProject(plot.id, this.company.active.useId);
+            else this.showUsePicker(plot);
+        });
     }
 
     showUsePicker(plot) {
@@ -336,8 +414,90 @@ export class StructonGame {
         this.developmentMode = true;
         this.isPaused = false;
         this.saveCompany();
+        this.setDriveChrome(false);
         this.startLevel(levelFromProject(chosen.plot, chosen.use));
         this.showToast(`Beställ material innan du bygger. Tidsfrist ${chosen.plot.deadlineDays} dagar.`);
+    }
+
+    clearDriveKeys() {
+        this.driveKeys = { forward: false, back: false, left: false, right: false, brake: false };
+    }
+
+    resumeBuildFromMarket() {
+        const modal = document.getElementById('market-modal');
+        if (modal) modal.style.display = 'none';
+        this.clearDriveKeys();
+        this.setDriveChrome(false);
+        this.isPaused = false;
+        this.gameState = 'build';
+    }
+
+    enterCity() {
+        const market = document.getElementById('market-modal');
+        if (market) market.style.display = 'none';
+        this.developmentMode = true;
+        this.gameState = 'drive';
+        this.isPaused = false;
+        this.campaignFromMarket = false;
+        this.clearDriveKeys();
+        if (!this.company.car) this.company.car = createCar();
+        this.setDriveChrome(true);
+        this.updateDriveHud();
+        this.showToast('Kör till en tomt. WASD eller pilarna styr bilen.');
+    }
+
+    setDriveChrome(driving) {
+        const toolbox = document.querySelector('.toolbox');
+        const dock = document.querySelector('.bottom-dock');
+        const brief = document.getElementById('byggherre-brief');
+        const driveHud = document.getElementById('drive-hud');
+        const buildControls = document.getElementById('build-controls');
+        if (toolbox) toolbox.style.display = driving ? 'none' : '';
+        if (dock) dock.style.display = driving ? 'none' : '';
+        if (brief) brief.style.display = driving ? 'none' : '';
+        if (driveHud) driveHud.style.display = driving ? 'flex' : 'none';
+        if (buildControls) buildControls.style.display = driving ? 'none' : 'flex';
+        document.body.classList.toggle('drive-mode', driving);
+    }
+
+    updateDrive(dt) {
+        if (this.gameState !== 'drive' || this.isPaused) return;
+        this.company.car = stepCar(this.company.car || createCar(), driveInputFromKeys(this.driveKeys), dt);
+        const near = nearestPlot(this.company.car.x, this.company.car.z);
+        this.nearbyPlotId = near?.id || null;
+        this.updateDriveHud();
+    }
+
+    updateDriveHud() {
+        const speedEl = document.getElementById('drive-speed');
+        const placeEl = document.getElementById('drive-place');
+        const actionBtn = document.getElementById('drive-plot-btn');
+        if (speedEl) speedEl.innerText = `${Math.round(Math.abs(this.company.car?.speed || 0) * 3.6)} km/h`;
+        const plot = this.nearbyPlotId ? plotById(this.nearbyPlotId) : null;
+        if (placeEl) {
+            placeEl.innerText = plot
+                ? `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`
+                : 'Kör på stadens gator';
+        }
+        if (actionBtn) {
+            actionBtn.style.display = plot ? 'inline-flex' : 'none';
+            actionBtn.innerText = plot ? `Öppna ${plot.name}` : 'Öppna tomt';
+        }
+        const levelNameEl = document.getElementById('hud-level-name');
+        if (levelNameEl) levelNameEl.innerText = 'Staden';
+        const budgetEl = document.getElementById('hud-budget');
+        if (budgetEl) budgetEl.innerText = `${this.company.cash.toLocaleString('sv-SE')} kr`;
+    }
+
+    openNearbyPlot() {
+        if (!this.nearbyPlotId) {
+            this.showToast('Kör närmare en tomt.');
+            return;
+        }
+        this.isPaused = true;
+        this.buyAndChooseUse(this.nearbyPlotId);
+        const modal = document.getElementById('market-modal');
+        if (modal && modal.style.display === 'none') this.isPaused = false;
     }
 
     orderSelectedMaterial(materialKey) {
@@ -373,6 +533,8 @@ export class StructonGame {
         }
 
         this.gameState = 'build';
+        this.clearDriveKeys();
+        this.setDriveChrome(false);
         this.facadeProgress = 0;
         this.claddingHoldTimer = 0;
         this.claddingRooms = [];
@@ -952,8 +1114,10 @@ export class StructonGame {
             modal.style.display = 'none';
             this.stopTest(false);
             this.company.active = null;
+            const site = plotSite(plot.id);
+            if (site) this.company.car = createCar({ x: site.x, z: site.z, heading: 0 });
             this.saveCompany();
-            this.showMarket();
+            this.enterCity();
         });
     }
 
@@ -1034,7 +1198,9 @@ export class StructonGame {
             this.lastFrameTime = timestamp;
 
             if (!this.isPaused) {
-                if (this.gameState === 'cladding') {
+                if (this.gameState === 'drive') {
+                    this.updateDrive(dt);
+                } else if (this.gameState === 'cladding') {
                     // Fasadmontage: stommen står stilla medan fasaderna monteras
                     this.physics.calculateStats();
                     this.updateCladding(dt);
@@ -1068,6 +1234,10 @@ export class StructonGame {
     }
 
     updateHUD() {
+        if (this.gameState === 'drive') {
+            this.updateDriveHud();
+            return;
+        }
         const stats = this.physics.stats;
         const lvl = this.currentLevel;
         if (!lvl) return;
@@ -1209,12 +1379,28 @@ export class StructonGame {
             });
         }
 
+        document.getElementById('drive-plot-btn')?.addEventListener('click', () => this.openNearbyPlot());
+        document.querySelectorAll('[data-drive]').forEach((btn) => {
+            const set = (down) => this.ui.setDriveKey(
+                btn.dataset.drive === 'forward' ? 'w'
+                    : btn.dataset.drive === 'back' ? 's'
+                        : btn.dataset.drive === 'left' ? 'a'
+                            : btn.dataset.drive === 'right' ? 'd'
+                                : ' ',
+                down
+            );
+            btn.addEventListener('pointerdown', (e) => { e.preventDefault(); set(true); });
+            btn.addEventListener('pointerup', () => set(false));
+            btn.addEventListener('pointerleave', () => set(false));
+            btn.addEventListener('pointercancel', () => set(false));
+        });
+
         // Nivåmeny
         const menuBtn = document.getElementById('btn-menu');
         const levelModal = document.getElementById('level-modal');
         if (menuBtn && levelModal) {
             menuBtn.addEventListener('click', () => {
-                if (this.developmentMode || this.campaignFromMarket) this.showMarket();
+                if (this.gameState === 'drive' || this.developmentMode || this.campaignFromMarket) this.showMarket();
                 else {
                     this.renderLevelMenu();
                     levelModal.style.display = 'flex';

@@ -345,7 +345,57 @@ export class View3D {
         this._addCracks(terrain, zBack);
         this._addHazardMarkers(terrain, zFront, zBack);
         this._addDistantHills(profile, zBack);
+        this._addSiteSurroundings();
         this._addGrid(left, right, terrain);
+    }
+
+    _addSiteSurroundings() {
+        const plotId = this.game.currentLevel?.development?.plotId;
+        if (!plotId) return;
+        const city = plotId === 'karrtomten' || plotId === 'tegelkanten' || plotId === 'citylaget';
+        const street = new THREE.Mesh(
+            new THREE.BoxGeometry(46, 0.08, 8),
+            new THREE.MeshStandardMaterial({ color: '#3f434a', roughness: 0.9 })
+        );
+        street.position.set(0, 0.02, -16);
+        street.receiveShadow = true;
+        this.terrainGroup.add(street);
+
+        if (city) {
+            const pad = new THREE.Mesh(
+                new THREE.BoxGeometry(24, 0.1, 18),
+                new THREE.MeshStandardMaterial({ color: '#8d847a', roughness: 0.96 })
+            );
+            pad.position.set(0, 0.06, 1);
+            pad.receiveShadow = true;
+            this.terrainGroup.add(pad);
+            for (const x of [-16, 16]) {
+                const neighbor = new THREE.Mesh(
+                    new THREE.BoxGeometry(10, 12, 8),
+                    new THREE.MeshStandardMaterial({ color: '#9a8474', roughness: 0.78 })
+                );
+                neighbor.position.set(x, 6, -24);
+                neighbor.castShadow = true;
+                neighbor.receiveShadow = true;
+                this.terrainGroup.add(neighbor);
+            }
+            for (let i = 0; i < 5; i++) {
+                const rubble = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(0.4 + i * 0.05),
+                    new THREE.MeshStandardMaterial({ color: '#7d746c', roughness: 1 })
+                );
+                rubble.position.set(-8 + i * 3.2, 0.35, 12);
+                rubble.castShadow = true;
+                this.terrainGroup.add(rubble);
+            }
+        } else {
+            const field = new THREE.Mesh(
+                new THREE.BoxGeometry(40, 0.06, 10),
+                new THREE.MeshStandardMaterial({ color: '#6f8a4e', roughness: 1 })
+            );
+            field.position.set(0, 0.03, 14);
+            this.terrainGroup.add(field);
+        }
     }
 
     _addGroundSurface(profile, zFront, zBack) {

@@ -174,7 +174,7 @@
             <div class="modal-content market-panel">
                 <p class="brief-kicker">Structon Fastigheter</p>
                 <h2>Du är byggherren</h2>
-                <p class="market-lead">Köp en tomt, välj användning och res konstruktionen i 3D. Billiga tomter har svårare mark, kortare tid och hårdare bygglov. När huset klarar lasten får du intäkt och kan köpa nästa fastighet.</p>
+                <p class="market-lead">Kör din bil genom staden. Köp rivna stadstomter eller exploateringsområden utanför staden, välj användning och res konstruktionen i 3D. Inget våld, bara fastigheter, tid och risk.</p>
                 <button class="btn btn-primary" id="start-game-btn">Starta</button>
             </div>
         </div>
@@ -189,6 +189,24 @@
                     <button class="close-btn" id="level-modal-close">✕</button>
                 </div>
                 <div class="level-grid" id="level-grid"></div>
+            </div>
+        </div>
+
+        <div class="drive-hud" id="drive-hud" style="display: none;">
+            <div>
+                <span class="brief-kicker">Byggherrens bil</span>
+                <strong id="drive-place">Kör på stadens gator</strong>
+                <span id="drive-speed">0 km/h</span>
+            </div>
+            <button class="btn btn-primary" id="drive-plot-btn" style="display: none;">Öppna tomt</button>
+            <div class="drive-pad" aria-label="Körkontroller">
+                <button class="icon-btn" data-drive="forward">▲</button>
+                <div>
+                    <button class="icon-btn" data-drive="left">◀</button>
+                    <button class="icon-btn" data-drive="brake">■</button>
+                    <button class="icon-btn" data-drive="right">▶</button>
+                </div>
+                <button class="icon-btn" data-drive="back">▼</button>
             </div>
         </div>
 

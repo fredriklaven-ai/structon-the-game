@@ -83,7 +83,9 @@ export const PLOTS = [
         projectRisk: 0.32,
         costFactor: 1.35,
         wind: 16,
-        problems: ['blöt lera', 'kort tidsfrist', 'väg intill tomten', 'bygglov högst 2 våningar'],
+        zone: 'city',
+        site: 'demolished',
+        problems: ['riven stadstomt', 'blöt lera', 'kort tidsfrist', 'väg intill tomten', 'bygglov högst 2 våningar'],
         ground: cloneGround('level_1', {
             seed: 91,
             soilType: 'wet_soft_clay',
@@ -113,7 +115,10 @@ export const PLOTS = [
         projectRisk: 0.16,
         costFactor: 1.05,
         wind: 14,
-        problems: ['kuperad morän', 'bygglov högst 2 våningar'],
+        zone: 'development',
+        site: 'exploatering',
+        agreement: { cost: 180000, days: 4, includes: ['lokalgata', 'vatten och avlopp', 'kommunal avgift'] },
+        problems: ['exploateringsavtal', 'kuperad morän', 'bygglov högst 2 våningar'],
         ground: cloneGround('level_1'),
         testScenario: { duration: 8, wind: 14, rain: 0.3, earthquake: 0, landslide: false, name: 'Höststorm och regn' }
     },
@@ -134,7 +139,9 @@ export const PLOTS = [
         projectRisk: 0.18,
         costFactor: 1.0,
         wind: 20,
-        problems: ['bergsspricka', 'bygglov högst 4 våningar'],
+        zone: 'city',
+        site: 'demolished',
+        problems: ['riven stadstomt', 'bergsspricka', 'bygglov högst 4 våningar'],
         ground: cloneGround('level_2'),
         testScenario: { duration: 10, wind: 20, rain: 0.45, earthquake: 1.6, landslide: false, name: 'Kuling och mikroskalv' }
     },
@@ -155,7 +162,10 @@ export const PLOTS = [
         projectRisk: 0.26,
         costFactor: 1.22,
         wind: 24,
-        problems: ['stor tomt men lös mark', 'flygkorridor', 'kort tidsfrist', 'höjdbegränsning'],
+        zone: 'development',
+        site: 'exploatering',
+        agreement: { cost: 260000, days: 6, includes: ['tillfart', 'dagvatten', 'kommunal avgift'] },
+        problems: ['exploateringsavtal', 'stor tomt men lös mark', 'flygkorridor', 'kort tidsfrist', 'höjdbegränsning'],
         ground: cloneGround('level_2', {
             seed: 64,
             leftX: -18,
@@ -187,7 +197,10 @@ export const PLOTS = [
         projectRisk: 0.1,
         costFactor: 0.88,
         wind: 18,
-        problems: ['dyr tomt', 'fast mark och låg olycksrisk'],
+        zone: 'development',
+        site: 'exploatering',
+        agreement: { cost: 340000, days: 5, includes: ['hamngata', 'vatten och avlopp', 'kommunal avgift'] },
+        problems: ['exploateringsavtal', 'dyr tomt', 'fast mark och låg olycksrisk'],
         ground: cloneGround('level_3', {
             soilType: 'moraine',
             bedrockY: -3.2,
@@ -217,7 +230,9 @@ export const PLOTS = [
         projectRisk: 0.08,
         costFactor: 0.82,
         wind: 16,
-        problems: ['dyrast', 'lätt grund', 'låg olycksrisk'],
+        zone: 'city',
+        site: 'demolished',
+        problems: ['riven stadstomt', 'dyrast', 'lätt grund', 'låg olycksrisk'],
         ground: cloneGround('level_3', {
             soilType: 'gravel',
             bedrockY: -2.4,
@@ -237,8 +252,35 @@ export function createCompany() {
         cash: STARTING_CASH,
         ownedPlotIds: [],
         completed: [],
+        agreements: [],
         active: null
     };
+}
+
+export function needsAgreement(plot) {
+    return plot?.zone === 'development';
+}
+
+export function hasAgreement(company, plotId) {
+    return !!company?.agreements?.includes(plotId);
+}
+
+export function signAgreement(company, plotId) {
+    const plot = plotById(plotId);
+    if (!plot) return { ok: false, reason: 'Tomten finns inte.' };
+    if (!needsAgreement(plot)) return { ok: true, already: true, plot };
+    if (!company.ownedPlotIds.includes(plot.id)) {
+        return { ok: false, reason: 'Köp tomten innan exploateringsavtalet tecknas.' };
+    }
+    if (hasAgreement(company, plot.id)) return { ok: true, already: true, plot, cash: company.cash };
+    const cost = plot.agreement?.cost || 0;
+    if (company.cash < cost) return { ok: false, reason: 'Kassan räcker inte till exploateringsavtalet.' };
+    company.cash -= cost;
+    company.agreements = [...(company.agreements || []), plot.id];
+    if (company.active?.plotId === plot.id) {
+        company.active.daysUsed = Math.round(((company.active.daysUsed || 0) + (plot.agreement?.days || 0)) * 10) / 10;
+    }
+    return { ok: true, plot, cash: company.cash, cost, days: plot.agreement?.days || 0 };
 }
 
 export function plotById(id) {
@@ -264,7 +306,17 @@ export function canBuyPlot(company, plot) {
     if (company.active && company.active.plotId !== plot.id) {
         return { ok: false, reason: 'Avsluta det pågående projektet först.' };
     }
-    if (company.cash < plot.price) return { ok: false, reason: 'Kassan räcker inte till tomten.' };
+    const agreementCost = needsAgreement(plot) && !hasAgreement(company, plot.id)
+        ? (plot.agreement?.cost || 0)
+        : 0;
+    if (company.cash < plot.price + agreementCost) {
+        return {
+            ok: false,
+            reason: agreementCost
+                ? 'Kassan räcker inte till tomten och exploateringsavtalet.'
+                : 'Kassan räcker inte till tomten.'
+        };
+    }
     return { ok: true };
 }
 
@@ -313,6 +365,9 @@ export function chooseUse(company, useId) {
     const plot = plotById(project?.plotId);
     const use = useById(useId);
     if (!project || !plot) return { ok: false, reason: 'Köp en tomt först.' };
+    if (needsAgreement(plot) && !hasAgreement(company, plot.id)) {
+        return { ok: false, reason: 'Teckna exploateringsavtal innan användningen väljs.' };
+    }
     if (!use || !plot.allowedUses.includes(use.id)) {
         return { ok: false, reason: 'Användningen är inte tillåten på tomten.' };
     }
@@ -321,7 +376,7 @@ export function chooseUse(company, useId) {
     }
     project.useId = use.id;
     project.orderedMaterials = [];
-    project.daysUsed = 0;
+    project.daysUsed = needsAgreement(plot) ? (plot.agreement?.days || 0) : 0;
     return { ok: true, use, plot };
 }
 

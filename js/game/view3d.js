@@ -20,7 +20,7 @@ import {
     nodeMeshIds,
     visibleStructureHit,
     memberShowsThroughTerrain,
-    groundBuildPoint
+    chooseBuildPoint
 } from './coords3d.js';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -210,7 +210,12 @@ export class View3D {
 
         const planeHit = this.raycaster.ray.intersectPlane(this.constructionPlane, this.hitPoint);
         const planePoint = planeHit
-            ? { x: this.hitPoint.x, y: this.hitPoint.y, z: this.buildZ }
+            ? {
+                x: this.hitPoint.x,
+                y: this.hitPoint.y,
+                z: this.buildZ,
+                distance: this.raycaster.ray.origin.distanceTo(this.hitPoint)
+            }
             : null;
         const pickables = [];
         for (const mesh of this.nodeMeshes.values()) {
@@ -247,21 +252,23 @@ export class View3D {
         }
 
         const nearestOccluder = blocked[0];
-        if (nearestOccluder && this._isInGroup(nearestOccluder.object, this.terrainGroup)) {
-            const terrain = this.game.physics.terrain;
-            const x = nearestOccluder.point.x;
-            const pileDrag = this.game.ui?.activeTool === 'pile' && this.game.ui?.isInteracting;
-            const point = groundBuildPoint({
-                terrainX: x,
-                terrainY: nearestOccluder.point.y,
-                surfaceY: terrain ? terrain.surfaceY(x) : nearestOccluder.point.y,
-                buildZ: this.buildZ,
-                planeY: planePoint?.y,
-                allowBelow: pileDrag
-            });
-            if (point) return point;
-        }
-        return planePoint;
+        const terrainHit = nearestOccluder && this._isInGroup(nearestOccluder.object, this.terrainGroup)
+            ? {
+                x: nearestOccluder.point.x,
+                y: nearestOccluder.point.y,
+                distance: nearestOccluder.distance
+            }
+            : null;
+        const terrain = this.game.physics.terrain;
+        const pileDrag = this.game.ui?.activeTool === 'pile' && this.game.ui?.isInteracting;
+        return chooseBuildPoint({
+            plane: planePoint,
+            terrain: terrainHit,
+            surfaceAtPlane: planePoint && terrain ? terrain.surfaceY(planePoint.x) : null,
+            surfaceAtTerrain: terrainHit && terrain ? terrain.surfaceY(terrainHit.x) : null,
+            buildZ: this.buildZ,
+            allowBelow: pileDrag
+        });
     }
 
     _isInGroup(obj, group) {

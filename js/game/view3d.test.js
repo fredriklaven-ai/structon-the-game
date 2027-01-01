@@ -20,7 +20,7 @@ import {
     nodeMeshIds,
     visibleStructureHit,
     memberShowsThroughTerrain,
-    groundBuildPoint
+    chooseBuildPoint
 } from './coords3d.js';
 import { LEVELS } from './levels.js';
 import { MATERIALS } from '../engine/materials.js';
@@ -133,41 +133,54 @@ test('synlig stomme vinner bara framför mark och fasad', () => {
     }), true);
 });
 
-test('markklick landar på ytan under pekaren och behåller byggdjupet', () => {
-    const ground = groundBuildPoint({
-        terrainX: 2.4,
-        terrainY: 0.1,
-        surfaceY: 0.1,
+test('byggpunkten ligger på planet under pekaren och begravs inte', () => {
+    const ground = chooseBuildPoint({
+        plane: { x: 1.2, y: -2.4, distance: 18 },
+        terrain: { x: 4.8, y: 0.2, distance: 12 },
+        surfaceAtPlane: 0.3,
+        surfaceAtTerrain: 0.2,
         buildZ: 4
     });
-    assert.equal(ground.x, 2.4);
-    assert.equal(ground.y, 0.1);
+    assert.equal(ground.x, 1.2);
+    assert.equal(ground.y, 0.3);
     assert.equal(ground.z, 4);
-    const buriedRay = groundBuildPoint({
-        terrainX: 2.4,
-        terrainY: -1.8,
-        surfaceY: 0.1,
+
+    const elevated = chooseBuildPoint({
+        plane: { x: -0.5, y: 6.4, distance: 14 },
+        terrain: { x: -2.0, y: 1.1, distance: 22 },
+        surfaceAtPlane: 0.2,
+        surfaceAtTerrain: 1.1,
         buildZ: 4
     });
-    assert.equal(buriedRay.y, -1.8, 'skärningsyta under mark ska kunna ge pålspets');
-    const surfaceClick = groundBuildPoint({
-        terrainX: -1.2,
-        terrainY: 0.4,
-        surfaceY: 0.4,
-        buildZ: -3
+    assert.equal(elevated.y, 6.4, 'en planträff över marken ska inte snäppa till terrängen bakom');
+
+    const ordinaryCutaway = chooseBuildPoint({
+        plane: { x: 0.4, y: -1.6, distance: 16 },
+        terrain: { x: 0.4, y: -1.6, distance: 16 },
+        surfaceAtPlane: 0.2,
+        surfaceAtTerrain: 0.2,
+        buildZ: 0
     });
-    assert.ok(surfaceClick.y >= 0.4 - 1e-9, 'klick på markytan ska inte begravas');
-    const pileTip = groundBuildPoint({
-        terrainX: 1.5,
-        terrainY: 0.2,
-        surfaceY: 0.2,
+    assert.equal(ordinaryCutaway.y, 0.2, 'vanligt verktyg ska inte begrava noden i en skärning');
+
+    const pileTip = chooseBuildPoint({
+        plane: { x: 0.4, y: -3.4, distance: 16 },
+        terrain: { x: 1.1, y: 0.2, distance: 12 },
+        surfaceAtPlane: 0.2,
         buildZ: 4,
-        planeY: -3.4,
         allowBelow: true
     });
-    assert.equal(pileTip.x, 1.5);
+    assert.equal(pileTip.x, 0.4);
     assert.equal(pileTip.y, -3.4);
-    assert.equal(pileTip.z, 4);
+
+    const missingPlane = chooseBuildPoint({
+        plane: null,
+        terrain: { x: 2.0, y: 0.5, distance: 10 },
+        surfaceAtTerrain: 0.5,
+        buildZ: 4,
+        allowBelow: true
+    });
+    assert.equal(missingPlane.y, 0.5, 'saknad planhöjd får inte bli noll');
 });
 
 test('bara helt begravda delar eller pålar ritas genom marken', () => {

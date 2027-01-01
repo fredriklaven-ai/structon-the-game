@@ -133,29 +133,51 @@ export function memberShowsThroughTerrain(aY, bY, surfaceA, surfaceB, isPile = f
 }
 
 /**
- * Markklick ska landa under pekaren på den synliga ytan.
- * Djupet styrs av byggplanet. Skärningsytor under markytan får användas
- * för pålspetsar; ett klick på markytan ska inte följa strålen ned i marken.
+ * Byggpunkten ligger på byggplanet, så den syns under pekaren.
+ * En planträff över marken behåller sin höjd även om strålen senare når terräng.
+ * En planträff under marken lyfts till ytan, utom när pålverktyget drar en spets.
+ * Saknad planträff blir aldrig höjden noll.
  */
-export function groundBuildPoint({
-    terrainX,
-    terrainY,
-    surfaceY,
+export function chooseBuildPoint({
+    plane = null,
+    terrain = null,
+    surfaceAtPlane = null,
+    surfaceAtTerrain = null,
     buildZ,
-    planeY = null,
     allowBelow = false
 } = {}) {
-    const x = Number(terrainX);
-    const hitY = Number(terrainY);
-    const surface = Number(surfaceY);
     const z = clampBuildZ(buildZ);
-    if (!Number.isFinite(x) || !Number.isFinite(hitY) || !Number.isFinite(surface)) return null;
-    const plane = Number(planeY);
-    if (allowBelow && Number.isFinite(plane) && plane < surface - 0.15) {
-        return { x, y: plane, z };
+    const planeOk = plane && Number.isFinite(plane.x) && Number.isFinite(plane.y);
+    const terrainOk = terrain && Number.isFinite(terrain.x) && Number.isFinite(terrain.y);
+
+    if (planeOk) {
+        const surface = Number(surfaceAtPlane);
+        const hasSurface = Number.isFinite(surface);
+        const terrainCloser = terrainOk
+            && Number.isFinite(terrain.distance)
+            && Number.isFinite(plane.distance)
+            && terrain.distance + 0.04 < plane.distance;
+
+        if (allowBelow && hasSurface && plane.y < surface - 0.15) {
+            return { x: plane.x, y: plane.y, z };
+        }
+        if (!terrainCloser && (!hasSurface || plane.y >= surface - 0.15)) {
+            return { x: plane.x, y: plane.y, z };
+        }
+        if (hasSurface) return { x: plane.x, y: surface, z };
+        return { x: plane.x, y: plane.y, z };
     }
-    const cutaway = hitY < surface - 0.08;
-    return { x, y: cutaway ? hitY : surface, z };
+
+    if (!terrainOk) return null;
+    const surface = Number(surfaceAtTerrain);
+    if (allowBelow && Number.isFinite(surface) && terrain.y < surface - 0.08) {
+        return { x: terrain.x, y: terrain.y, z };
+    }
+    return {
+        x: terrain.x,
+        y: Number.isFinite(surface) ? surface : terrain.y,
+        z
+    };
 }
 
 export function clampBuildZ(z, halfDepth = SITE_HALF_DEPTH) {

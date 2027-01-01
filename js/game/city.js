@@ -49,12 +49,10 @@ export const ROADS = [
     { x1: -16, z1: 44, x2: 10, z2: 44 },
     // Kungsholmen väster om vattnet.
     ...gridRoads([-104, -82, -60], [36, 58, 80]),
-    // Gamla stan: kajgata mot slottet, gränder och brofästen.
-    { x1: -4, z1: 8, x2: -4, z2: 27 },
+    // Gamla stan: kajgata mot slottet och en sydlig gränd. Broarna landar i kajgatan.
     { x1: 10, z1: 6, x2: 10, z2: 27 },
-    { x1: 18, z1: 8, x2: 18, z2: 22 },
     { x1: -4, z1: 27, x2: 30, z2: 27 },
-    { x1: -4, z1: 8, x2: 22, z2: 8 },
+    { x1: 2, z1: 8, x2: 22, z2: 8 },
     // Södermalm söder om Söderström.
     ...gridRoads([-28, -6, 16, 38], [-32, -54, -76]),
     // Broar mellan öarna.
@@ -132,8 +130,10 @@ export function cityGroundHeight(x, z) {
     for (const site of Object.values(CITY_PLOTS)) {
         nearest = Math.min(nearest, Math.hypot(x - site.x, z - site.z) - 16);
     }
-    for (const landmark of LANDMARKS) {
-        nearest = Math.min(nearest, Math.hypot(x - landmark.x, z - landmark.z) - 10);
+    if (isLand(x, z)) {
+        for (const landmark of LANDMARKS) {
+            nearest = Math.min(nearest, Math.hypot(x - landmark.x, z - landmark.z) - 10);
+        }
     }
     if (nearest <= 8) return 0;
     if (nearest >= 20) return raw;

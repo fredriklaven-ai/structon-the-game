@@ -462,27 +462,44 @@ export class CityView {
 
     _addBridgeRails() {
         const railMat = new THREE.MeshStandardMaterial({ color: '#d8d2c4', roughness: 0.45, metalness: 0.25 });
-        const bridges = ROADS.filter((road) => {
-            const mx = (road.x1 + road.x2) / 2;
-            const mz = (road.z1 + road.z2) / 2;
-            return isWater(mx, mz);
-        });
-        for (const road of bridges) {
+        for (const road of ROADS) {
             const frame = this._roadFrame(road);
-            for (const side of [-1, 1]) {
-                const rail = this._orientedBox(
-                    frame.len,
-                    0.7,
-                    0.12,
-                    railMat,
-                    frame.cx + side * (ROAD_HALF_WIDTH + 0.35) * frame.px,
-                    0.55,
-                    frame.cz + side * (ROAD_HALF_WIDTH + 0.35) * frame.pz,
-                    frame.yaw
-                );
-                rail.castShadow = true;
-                this.scene.add(rail);
+            const steps = Math.max(2, Math.ceil(frame.len / 2.4));
+            let runStart = null;
+            const flush = (endT) => {
+                if (runStart === null) return;
+                const t0 = runStart;
+                const t1 = endT;
+                const len = Math.max(0.4, (t1 - t0) * frame.len);
+                const cx = road.x1 + frame.dx * ((t0 + t1) / 2);
+                const cz = road.z1 + frame.dz * ((t0 + t1) / 2);
+                for (const side of [-1, 1]) {
+                    const rail = this._orientedBox(
+                        len,
+                        0.7,
+                        0.12,
+                        railMat,
+                        cx + side * (ROAD_HALF_WIDTH + 0.35) * frame.px,
+                        0.55,
+                        cz + side * (ROAD_HALF_WIDTH + 0.35) * frame.pz,
+                        frame.yaw
+                    );
+                    rail.castShadow = true;
+                    this.scene.add(rail);
+                }
+                runStart = null;
+            };
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const x = road.x1 + frame.dx * t;
+                const z = road.z1 + frame.dz * t;
+                if (isWater(x, z)) {
+                    if (runStart === null) runStart = t;
+                } else {
+                    flush(t);
+                }
             }
+            flush(1);
         }
     }
 
@@ -552,6 +569,7 @@ export class CityView {
         group.add(towerRoof);
         const clock = new THREE.Mesh(new THREE.CircleGeometry(0.85, 20), clockFace);
         clock.position.set(-4.2, 9.4, -4.68);
+        clock.rotation.y = Math.PI;
         group.add(clock);
         const clockWest = clock.clone();
         clockWest.position.set(-5.78, 9.4, -3.1);
@@ -598,15 +616,13 @@ export class CityView {
             }
         }
 
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.45, 22), deck);
-        bridge.position.set(-24, 0.55, 40);
-        bridge.rotation.y = 0.18;
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 12), deck);
+        bridge.position.set(-26, 0.55, 33);
         bridge.castShadow = true;
         group.add(bridge);
         for (const side of [-0.7, 0.7]) {
-            const track = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 21), rail);
-            track.position.set(-24 + side, 0.84, 40);
-            track.rotation.y = 0.18;
+            const track = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 11.4), rail);
+            track.position.set(-26 + side, 0.84, 33);
             group.add(track);
         }
         return group;
@@ -615,9 +631,9 @@ export class CityView {
     _makeCentralplan() {
         const group = new THREE.Group();
         const stone = new THREE.MeshStandardMaterial({ color: '#cfc6b4', roughness: 0.88 });
-        const posts = [[-8.4, 47.2], [2.4, 47.2], [-8.4, 41.0], [2.4, 41.0]];
+        const posts = [[3.2, 37.6], [-12.5, 38.0], [-10.0, 37.6]];
         for (const [x, z] of posts) {
-            if (this._distToRoad(x, z) <= ROAD_HALF_WIDTH + 0.4) continue;
+            if (!isLand(x, z) || this._distToRoad(x, z) <= ROAD_HALF_WIDTH + 0.4) continue;
             const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.1, 8), stone);
             post.position.set(x, 0.55, z);
             post.castShadow = true;
@@ -665,9 +681,14 @@ export class CityView {
         const group = new THREE.Group();
         const colors = ['#c9845a', '#d8c3a0', '#b56a4a', '#e0d2b4', '#a85b45'];
         const houses = [
-            [3.0, 15.2, 1.8, 1.8, 5],
-            [3.0, 17.6, 1.8, 1.8, 4],
-            [3.0, 19.8, 1.8, 1.6, 5]
+            [-10.0, 14.0, 1.6, 1.6, 4],
+            [-8.0, 15.0, 1.6, 1.6, 5],
+            [-6.0, 16.0, 1.6, 1.6, 4],
+            [-4.0, 15.5, 1.5, 1.5, 5],
+            [0.0, 17.0, 1.4, 1.4, 4],
+            [34.0, 10.0, 1.5, 1.5, 4],
+            [35.0, 12.0, 1.6, 1.6, 5],
+            [36.0, 15.0, 1.6, 1.6, 4]
         ];
         houses.forEach(([x, z, w, d, floors], i) => {
             if (!this._footprintClearOfStreet(x, z, w, d) || !isLand(x, z)) return;

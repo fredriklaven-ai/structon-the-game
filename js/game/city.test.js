@@ -94,6 +94,8 @@ test('innersta staden har station, Vasagatan, Centralplan, vatten och slott', ()
     assert.equal(onRoad(-3, 44), true);
     assert.equal(isWater(10, 33), true);
     assert.equal(isWater(0, 33), true);
+    assert.ok(cityGroundHeight(-16, 32) < -0.2);
+    assert.ok(cityGroundHeight(42, 28) < -0.2);
     assert.equal(nearestLandmark(-16, 58)?.id, 'vasagatan');
     assert.equal(nearestLandmark(-3, 61)?.name, 'Centralstationen');
     assert.equal(nearestLandmark(29, 27)?.name, 'Kungliga slottet');

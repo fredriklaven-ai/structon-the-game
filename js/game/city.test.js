@@ -106,11 +106,16 @@ test('innersta staden har station, Vasagatan, Centralplan, vatten och slott', ()
     assert.equal(isWater(RAIL_BRIDGE.x, RAIL_BRIDGE.z0), false);
     assert.equal(isWater(RAIL_BRIDGE.x, RAIL_BRIDGE.z1), false);
     assert.equal(isWater(RAIL_BRIDGE.x, 12), true);
+    const sidewalkReach = ROAD_HALF_WIDTH + 0.16 + 2.35;
     for (let z = RAIL_BRIDGE.z0; z <= RAIL_BRIDGE.z1; z += 1) {
         for (const x of [RAIL_BRIDGE.x - RAIL_BRIDGE.halfWidth, RAIL_BRIDGE.x, RAIL_BRIDGE.x + RAIL_BRIDGE.halfWidth]) {
             assert.equal(onRoad(x, z), false);
-            assert.ok(Math.min(...ROADS.map((road) => distToSegment(x, z, road))) > ROAD_HALF_WIDTH);
+            assert.ok(Math.min(...ROADS.map((road) => distToSegment(x, z, road))) > sidewalkReach);
         }
+    }
+    for (const x of [RAIL_BRIDGE.x - RAIL_BRIDGE.halfWidth, RAIL_BRIDGE.x, RAIL_BRIDGE.x + RAIL_BRIDGE.halfWidth]) {
+        assert.equal(isWater(x, RAIL_BRIDGE.z0), false);
+        assert.equal(isWater(x, RAIL_BRIDGE.z1), false);
     }
 });
 

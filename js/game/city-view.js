@@ -592,14 +592,16 @@ export class CityView {
             group.add(this._box(0.12, 1.2, 0.62, glass, -3.38, 7.15, z));
         }
 
+        const towerX = -3.7;
+        const towerWest = towerX - 1.075;
+        // Entrén sitter på tornets västfasad, utanför den massiva tornkroppen.
         for (let i = 0; i < 3; i++) {
             const z = -0.7 + i * 0.7;
-            group.add(this._box(0.14, 2.5, 0.42, glass, -3.62, 1.65, z));
-            this._archOnWest(group, stone, -3.68, 2.95, z);
+            group.add(this._box(0.14, 2.5, 0.42, glass, towerWest - 0.1, 1.65, z));
+            this._archOnWest(group, stone, towerWest - 0.16, 2.95, z);
         }
-        group.add(this._box(0.8, 0.16, 2.6, stone, -3.9, 0.12, 0));
+        group.add(this._box(0.7, 0.16, 2.6, stone, towerWest - 0.42, 0.12, 0));
 
-        const towerX = -3.7;
         group.add(this._box(2.15, 13.8, 2.15, plaster, towerX, 6.9, 0));
         group.add(this._box(2.4, 0.26, 2.4, stone, towerX, 13.9, 0));
         group.add(this._box(1.7, 0.9, 1.7, plaster, towerX, 14.45, 0));

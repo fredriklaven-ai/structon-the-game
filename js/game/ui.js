@@ -5,7 +5,7 @@
  */
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
-import { CITY_PLOTS, LANDMASSES, ROADS } from './city.js';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -935,6 +935,14 @@ export class UIManager {
             const p = toScreen(site.x, site.z);
             ctx.fillStyle = site.zone === 'city' ? '#8a8178' : '#7f9458';
             ctx.fillRect(p.x - 10 * scale, p.y - 8 * scale, 20 * scale, 16 * scale);
+        }
+        for (const landmark of LANDMARKS) {
+            if (landmark.id === 'vasagatan' || landmark.id === 'gamla-stan') continue;
+            const p = toScreen(landmark.x, landmark.z);
+            ctx.fillStyle = landmark.id === 'kungliga-slottet' ? '#c4a46a' : '#d8c7a6';
+            const w = landmark.id === 'kungliga-slottet' ? 10 : 12;
+            const d = landmark.id === 'centralplan' ? 4 : 8;
+            ctx.fillRect(p.x - (w * scale) / 2, p.y - (d * scale) / 2, w * scale, d * scale);
         }
         ctx.save();
         ctx.translate(width / 2, height / 2);

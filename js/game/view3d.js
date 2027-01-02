@@ -725,7 +725,7 @@ export class View3D {
         const physics = this.game.physics;
         const heatmap = this.game.ui?.isHeatmapActive;
         const state = this.game.gameState;
-        const showStress = heatmap && (state === 'test' || state === 'simulate' || state === 'report' || physics.stats.maxStressRatio > 0.3);
+        const showStress = heatmap && (state === 'test' || state === 'simulate' || state === 'report' || this.game.sandboxLive || physics.stats.maxStressRatio > 0.3);
 
         const liveMembers = new Set();
         for (const m of physics.members) {

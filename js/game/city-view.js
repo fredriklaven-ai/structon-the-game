@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { CITY_PLOTS, LANDMASSES, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
+import { playerBuildingSpec } from './development.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -176,6 +177,8 @@ export class CityView {
         this.camera = new THREE.PerspectiveCamera(52, 1, 0.1, 800);
         this.car = null;
         this.built = false;
+        this.plotGroups = {};
+        this._propertyKey = '';
         this._setupLights();
         this._setupSky();
     }
@@ -553,10 +556,31 @@ export class CityView {
     }
 
     _addPlots() {
-        const gravel = gravelTexture();
+        this.plotGroups = {};
         for (const [id, site] of Object.entries(CITY_PLOTS)) {
             const group = new THREE.Group();
             group.position.set(site.x, 0, site.z);
+            group.userData.plotId = id;
+            this._fillVacantPlot(group, id, site);
+            this.plotGroups[id] = group;
+            this.scene.add(group);
+        }
+    }
+
+    _clearGroup(group) {
+        while (group.children.length) {
+            const child = group.children[0];
+            group.remove(child);
+            child.traverse?.((node) => {
+                node.geometry?.dispose?.();
+                if (Array.isArray(node.material)) node.material.forEach((mat) => mat.dispose?.());
+                else node.material?.dispose?.();
+            });
+        }
+    }
+
+    _fillVacantPlot(group, id, site) {
+        const gravel = gravelTexture();
             if (site.site === 'demolished') {
                 const slab = new THREE.Mesh(
                     new THREE.BoxGeometry(6.2, 0.16, 5.6),
@@ -620,8 +644,53 @@ export class CityView {
             sign.position.set(0, 2.15, site.site === 'demolished' ? 2.2 : 8.4);
             sign.castShadow = true;
             group.add(sign);
-            group.userData.plotId = id;
-            this.scene.add(group);
+    }
+
+    _fillCompletedPlot(group, id, site, completion) {
+        const spec = playerBuildingSpec(completion, site);
+        const seed = id.length * 17 + (completion.floors || 2) * 9;
+        const building = this._makeBuilding(0, 0, spec.width, spec.depth, spec.floors, spec.kind, seed);
+        building.position.set(0, 0, 0);
+        group.add(building);
+        this._addPlayerFrame(group, spec.bars);
+        const plaque = new THREE.Mesh(
+            new THREE.BoxGeometry(2.4, 0.7, 0.08),
+            new THREE.MeshStandardMaterial({ color: '#2f6f8f', roughness: 0.5, metalness: 0.2 })
+        );
+        plaque.position.set(0, 1.15, spec.depth / 2 + 0.4);
+        plaque.castShadow = true;
+        group.add(plaque);
+    }
+
+    _addPlayerFrame(group, bars) {
+        if (!bars?.length) return;
+        const mat = new THREE.MeshStandardMaterial({ color: '#3b3f46', roughness: 0.48, metalness: 0.28 });
+        const up = new THREE.Vector3(0, 0, 1);
+        for (const bar of bars) {
+            const dx = bar.bx - bar.ax;
+            const dy = bar.by - bar.ay;
+            const dz = bar.bz - bar.az;
+            const len = Math.hypot(dx, dy, dz);
+            if (len < 0.18) continue;
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, len), mat);
+            mesh.position.set((bar.ax + bar.bx) / 2, (bar.ay + bar.by) / 2, (bar.az + bar.bz) / 2);
+            mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(dx, dy, dz).normalize());
+            mesh.castShadow = true;
+            group.add(mesh);
+        }
+    }
+
+    syncProperties(completed = []) {
+        this.ensureBuilt();
+        const key = (completed || []).map((item) => `${item.plotId}:${item.useId}:${item.floors}:${item.area}`).join('|');
+        if (key === this._propertyKey) return;
+        this._propertyKey = key;
+        for (const [id, group] of Object.entries(this.plotGroups)) {
+            const site = CITY_PLOTS[id];
+            const done = (completed || []).find((item) => item.plotId === id) || null;
+            this._clearGroup(group);
+            if (done) this._fillCompletedPlot(group, id, site, done);
+            else this._fillVacantPlot(group, id, site);
         }
     }
 
@@ -871,8 +940,9 @@ export class CityView {
         }
     }
 
-    render(carState, width, height) {
+    render(carState, width, height, completed) {
         this.resize(width, height);
+        this.syncProperties(completed);
         this.syncCar(carState);
         this.renderer.render(this.scene, this.camera);
     }

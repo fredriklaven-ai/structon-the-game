@@ -22,7 +22,6 @@ import {
 } from './city.js';
 import {
     PLOTS,
-    USES,
     createCompany,
     buyPlot,
     chooseUse,
@@ -37,8 +36,14 @@ import {
     settleProject,
     needsAgreement,
     hasAgreement,
-    signAgreement
+    signAgreement,
+    collectRent,
+    portfolioRentPerSecond,
+    normalizeCompletedItem,
+    isProjectStarted,
+    persistActive
 } from './development.js';
+import { disastersAreLive, physicsRunsInState } from './sandbox.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -67,6 +72,8 @@ export class StructonGame {
         this.cityView = this.view3d ? new CityView(this.view3d.renderer) : null;
         this.driveKeys = { forward: false, back: false, left: false, right: false, brake: false };
         this.nearbyPlotId = null;
+        this.sandboxLive = false;
+        this.rentSaveTimer = 0;
 
         // Speltillstånd
         this.gameState = 'build'; // 'build', 'oath', 'cladding', 'test', 'simulate', 'report'
@@ -152,11 +159,14 @@ export class StructonGame {
             const completed = parsed.completed || [];
             const active = parsed.active || null;
             const activeDone = active && completed.some((item) => item.plotId === active.plotId);
+            const rentBank = Number(parsed.rentBank);
             return {
                 cash: Number.isFinite(cash) ? cash : createCompany().cash,
                 ownedPlotIds: parsed.ownedPlotIds || [],
-                completed,
+                completed: completed.map((item) => normalizeCompletedItem(item)),
                 agreements: parsed.agreements || [],
+                projects: parsed.projects || {},
+                rentBank: Number.isFinite(rentBank) ? rentBank : 0,
                 car: createCar(parsed.car),
                 active: activeDone ? null : active
             };
@@ -167,11 +177,14 @@ export class StructonGame {
 
     saveCompany() {
         try {
+            persistActive(this.company);
             localStorage.setItem('structon_company', JSON.stringify({
                 cash: this.company.cash,
                 ownedPlotIds: this.company.ownedPlotIds,
                 completed: this.company.completed,
                 agreements: this.company.agreements || [],
+                projects: this.company.projects || {},
+                rentBank: this.company.rentBank || 0,
                 car: this.company.car || createCar(),
                 active: this.company.active
             }));
@@ -185,6 +198,9 @@ export class StructonGame {
     }
 
     noteBuiltMember(member) {
+        if (this.sandboxLive && this.isSandbox) {
+            this.physics.foundGroundContactNodes();
+        }
         if (!this.developmentMode || !member) return;
         this.syncConstructionDays();
     }
@@ -232,15 +248,16 @@ export class StructonGame {
         const cash = this.company.cash.toLocaleString('sv-SE');
         const activePlotId = this.company.active?.plotId || null;
         const cards = PLOTS.map((plot) => {
-            const done = this.company.completed.some((item) => item.plotId === plot.id);
+            const done = this.company.completed.find((item) => item.plotId === plot.id);
             const owned = this.company.ownedPlotIds.includes(plot.id);
-            const blocked = !!activePlotId && activePlotId !== plot.id && !done;
-            const canContinue = owned && !done && !blocked;
+            const busyElsewhere = !!activePlotId && activePlotId !== plot.id && isProjectStarted(this.company.active);
+            const canContinue = owned && !done && !busyElsewhere;
             const agreementDue = plot.zone === 'development' && !this.company.agreements?.includes(plot.id)
                 ? (plot.agreement?.cost || 0)
                 : 0;
-            const affordable = this.company.cash >= plot.price + agreementDue && !done && !owned && !blocked;
-            const enabled = canContinue || affordable;
+            const affordable = this.company.cash >= plot.price + agreementDue && !done && !owned;
+            const enabled = !!done || canContinue || affordable;
+            const rent = done ? Math.round(done.rentPerSecond || 0) : 0;
             return `
                 <article class="plot-card ${enabled ? '' : 'locked'}">
                     <h3>${plot.name}</h3>
@@ -248,9 +265,9 @@ export class StructonGame {
                     <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²${agreementDue ? ` · avtal ${agreementDue.toLocaleString('sv-SE')} kr` : ''}</p>
                     <p>Grund: ${plot.foundation} · Tid: ${plot.deadlineDays} dagar · Bygglov: ${plot.maxFloors} våningar</p>
                     <p>Olycksrisk: ${Math.round(plot.accidentRisk * 100)}% ${plot.accidentKind}</p>
-                    <p class="plot-problems">${plot.problems.join(' · ')}</p>
-                    <button class="btn btn-sm ${enabled ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled ? '' : 'disabled'}>
-                        ${done ? 'Utvecklad' : owned ? 'Fortsätt' : 'Köp tomt'}
+                    <p class="plot-problems">${done ? `Din fastighet · hyra ${rent.toLocaleString('sv-SE')} kr/s` : plot.problems.join(' · ')}</p>
+                    <button class="btn btn-sm ${enabled && !done ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled && !done ? '' : 'disabled'}>
+                        ${done ? 'Uthyrd' : owned ? (busyElsewhere ? 'Väntar' : 'Fortsätt') : 'Köp tomt'}
                     </button>
                 </article>
             `;
@@ -264,7 +281,7 @@ export class StructonGame {
                     <h2>Fastighetsmarknad</h2>
                     <strong>${cash} kr</strong>
                 </div>
-                <p class="market-lead">Kör till tomten. Stadstomter är rivna kvarter. Utanför staden krävs exploateringsavtal. Köp bara när bilen står vid tomten.</p>
+                <p class="market-lead">Kör till tomten. Du kan äga flera fastigheter; ett bygge i taget. Färdiga hus ger hyra medan du kör. Köp bara när bilen står vid tomten.</p>
                 <div class="plot-grid">${cards}</div>
                 ${resumeBtn}
                 <button class="btn btn-secondary" id="market-drive-btn">Tillbaka till bilen</button>
@@ -326,6 +343,11 @@ export class StructonGame {
             return;
         }
         this.saveCompany();
+        if (!owned && result.opened === false) {
+            this.showToast(`${result.plot.name} är köpt. Avsluta bygget innan du börjar här.`);
+            this.showMarket();
+            return;
+        }
         if (needsAgreement(result.plot) && !hasAgreement(this.company, plotId)) {
             this.showAgreement(result.plot);
             return;
@@ -437,12 +459,20 @@ export class StructonGame {
         if (market) market.style.display = 'none';
         this.developmentMode = true;
         this.gameState = 'drive';
+        this.isSandbox = false;
+        this.sandboxLive = false;
         this.isPaused = false;
         this.campaignFromMarket = false;
         this.clearDriveKeys();
+        const sandboxDrawer = document.getElementById('sandbox-drawer');
+        if (sandboxDrawer) sandboxDrawer.style.display = 'none';
+        const testHud = document.getElementById('test-hud');
+        if (testHud) testHud.style.display = 'none';
         if (!this.company.car) this.company.car = createCar();
         this.setDriveChrome(true);
+        this.cityView?.syncProperties(this.company.completed);
         this.updateDriveHud();
+        this.saveCompany();
         this.showToast('Kör till en tomt. WASD eller pilarna styr bilen.');
     }
 
@@ -465,6 +495,12 @@ export class StructonGame {
         this.company.car = stepCar(this.company.car || createCar(), driveInputFromKeys(this.driveKeys), dt);
         const near = nearestPlot(this.company.car.x, this.company.car.z);
         this.nearbyPlotId = near?.id || null;
+        collectRent(this.company, dt);
+        this.rentSaveTimer += dt;
+        if (this.rentSaveTimer >= 4) {
+            this.rentSaveTimer = 0;
+            this.saveCompany();
+        }
         this.updateDriveHud();
     }
 
@@ -474,10 +510,24 @@ export class StructonGame {
         const actionBtn = document.getElementById('drive-plot-btn');
         if (speedEl) speedEl.innerText = `${Math.round(Math.abs(this.company.car?.speed || 0) * 3.6)} km/h`;
         const plot = this.nearbyPlotId ? plotById(this.nearbyPlotId) : null;
+        const done = plot ? this.company.completed.find((item) => item.plotId === plot.id) : null;
+        const rentRate = Math.round(portfolioRentPerSecond(this.company));
         if (placeEl) {
-            placeEl.innerText = plot
-                ? `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`
-                : 'Kör på stadens gator';
+            if (done) {
+                const use = useById(done.useId);
+                placeEl.innerText = `${plot.name} · din ${use?.name || 'fastighet'}`;
+            } else if (plot) {
+                placeEl.innerText = `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`;
+            } else {
+                placeEl.innerText = 'Kör på stadens gator';
+            }
+        }
+        const rentEl = document.getElementById('drive-rent');
+        if (rentEl) {
+            rentEl.innerText = rentRate > 0
+                ? `Hyra ${rentRate.toLocaleString('sv-SE')} kr/s`
+                : '';
+            rentEl.style.display = rentRate > 0 ? '' : 'none';
         }
         if (actionBtn) {
             actionBtn.style.display = plot ? 'inline-flex' : 'none';
@@ -533,6 +583,7 @@ export class StructonGame {
         }
 
         this.gameState = 'build';
+        this.sandboxLive = false;
         this.clearDriveKeys();
         this.setDriveChrome(false);
         this.facadeProgress = 0;
@@ -574,6 +625,7 @@ export class StructonGame {
         if (sandboxDrawer) {
             sandboxDrawer.style.display = this.isSandbox ? 'flex' : 'none';
         }
+        if (this.isSandbox) this.applySandboxDisasters();
         const testHud = document.getElementById('test-hud');
         if (testHud) {
             testHud.style.display = 'none';
@@ -1058,9 +1110,21 @@ export class StructonGame {
         this.company.cash += result.income;
         this.lastDevelopmentResult = result;
         if (result.ok) {
-            this.company.completed.push({ plotId: plot.id, useId: use.id, profit: result.profit });
+            this.company.completed.push(normalizeCompletedItem({
+                plotId: plot.id,
+                useId: use.id,
+                profit: result.profit,
+                area: result.area,
+                floors: result.floors,
+                rentPerSecond: result.rentPerSecond,
+                structure: result.structure,
+                collectedRent: 0
+            }));
+            if (this.company.projects) delete this.company.projects[plot.id];
+            this.company.ownedPlotIds = this.company.ownedPlotIds.filter((id) => id !== plot.id);
             this.company.active = null;
             this.audio.playVictory();
+            this.cityView?.syncProperties(this.company.completed);
         } else {
             this.audio.playAlarm();
         }
@@ -1079,7 +1143,7 @@ export class StructonGame {
                 </div>
                 <div class="report-body">
                     <p class="engineer-comment">${result.ok
-                        ? `${plot.name} blev ${use.name}. Intäkten är bokförd.`
+                        ? `${plot.name} blev ${use.name}. Huset står i staden och hyran tickar när du kör.`
                         : result.reasons.join(' ')}</p>
                     <div class="report-stats">
                         <div class="report-row"><span>Area:</span> <strong>${result.area} m² · ${result.floors} våningar</strong></div>
@@ -1088,7 +1152,7 @@ export class StructonGame {
                         <div class="report-row"><span>Utveckling:</span> <strong>${result.siteCost.toLocaleString('sv-SE')} kr</strong></div>
                         <div class="report-row"><span>Försening:</span> <strong>${result.delayCost.toLocaleString('sv-SE')} kr</strong></div>
                         <div class="report-row"><span>Projektrisk:</span> <strong>${result.overrun.toLocaleString('sv-SE')} kr</strong></div>
-                        <div class="report-row"><span>Intäkt:</span> <strong>${result.income.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Hyra:</span> <strong>${Math.round(result.rentPerSecond || 0).toLocaleString('sv-SE')} kr/s</strong></div>
                         <div class="report-row"><span>Kassa:</span> <strong>${this.company.cash.toLocaleString('sv-SE')} kr</strong></div>
                     </div>
                 </div>
@@ -1204,8 +1268,7 @@ export class StructonGame {
                     // Fasadmontage: stommen står stilla medan fasaderna monteras
                     this.physics.calculateStats();
                     this.updateCladding(dt);
-                } else if (this.gameState === 'test' || this.gameState === 'simulate') {
-                    // Uppdatera aktiv dynamisk fysik och miljö vid test
+                } else if (physicsRunsInState(this.gameState, this.sandboxLive)) {
                     this.physics.step(dt, this.environment);
                     this.environment.update(dt);
 
@@ -1284,6 +1347,9 @@ export class StructonGame {
                 const timeLeft = Math.max(0, this.testDuration - this.testTimer).toFixed(1);
                 timerEl.innerText = `${timeLeft}s`;
                 if (timerLabel) timerLabel.innerText = '⏱️ Testtid Kvar';
+            } else if (this.sandboxLive && this.isSandbox) {
+                timerEl.innerText = 'LIVE';
+                if (timerLabel) timerLabel.innerText = 'Katastroflabb';
             }
         }
     }
@@ -1451,7 +1517,7 @@ export class StructonGame {
             <h3>🏖️ Sandlådeläge</h3>
             <p class="lvl-sub">Fritt bygge & Katastroflabb</p>
             <div class="lvl-stars">⭐⭐⭐</div>
-            <p class="lvl-desc">Obegränsad budget, alla material och fullständiga katastrofreglage.</p>
+            <p class="lvl-desc">Obegränsad budget, alla material och live-laster medan du bygger.</p>
             <button class="btn btn-sm btn-primary">Öppna Labbet</button>
         `;
         sandCard.addEventListener('click', () => {
@@ -1461,32 +1527,58 @@ export class StructonGame {
         grid.appendChild(sandCard);
     }
 
+    applySandboxDisasters() {
+        if (!this.isSandbox) {
+            this.sandboxLive = false;
+            return;
+        }
+        const sliderWind = document.getElementById('slider-wind');
+        const sliderRain = document.getElementById('slider-rain');
+        const sliderQuake = document.getElementById('slider-quake');
+        const checkSlide = document.getElementById('check-slide');
+        const wind = sliderWind ? parseFloat(sliderWind.value) : 0;
+        const rain = sliderRain ? parseFloat(sliderRain.value) / 100 : 0;
+        const quake = sliderQuake ? parseFloat(sliderQuake.value) : 0;
+        const landslide = checkSlide ? checkSlide.checked : false;
+        const live = disastersAreLive({ wind, rain, earthquake: quake, landslide });
+
+        this.environment.setDisasterLevels({ wind, rain, earthquake: quake, landslide });
+        this.audio.updateWind(wind);
+        this.audio.updateEarthquake(quake);
+
+        const windLabel = document.getElementById('val-wind');
+        const rainLabel = document.getElementById('val-rain');
+        const quakeLabel = document.getElementById('val-quake');
+        if (windLabel) windLabel.innerText = `${wind} m/s`;
+        if (rainLabel) rainLabel.innerText = `${Math.round(rain * 100)}%`;
+        if (quakeLabel) quakeLabel.innerText = `Mag ${quake.toFixed(1)}`;
+
+        if (live && !this.sandboxLive) {
+            this.physics.foundGroundContactNodes();
+            this.showToast('Lasterna är live. Stommen svajar medan du bygger.');
+        }
+        if (!live && this.sandboxLive) {
+            this.physics.resetToBlueprint();
+            if (this.physics.terrain) this.physics.terrain.resetRuntime();
+            this.showToast('Lasterna av. Stommen är tillbaka på ritningen.');
+        }
+        this.sandboxLive = live;
+        const testHud = document.getElementById('test-hud');
+        if (testHud && this.gameState === 'build') {
+            testHud.style.display = live ? 'flex' : 'none';
+        }
+    }
+
     bindSandboxSliders() {
         const sliderWind = document.getElementById('slider-wind');
         const sliderRain = document.getElementById('slider-rain');
         const sliderQuake = document.getElementById('slider-quake');
         const checkSlide = document.getElementById('check-slide');
-
-        const updateDisasters = () => {
-            if (!sliderWind || !sliderRain || !sliderQuake) return;
-            const wind = parseFloat(sliderWind.value);
-            const rain = parseFloat(sliderRain.value) / 100;
-            const quake = parseFloat(sliderQuake.value);
-            const landslide = checkSlide ? checkSlide.checked : false;
-
-            this.environment.setDisasterLevels({ wind, rain, earthquake: quake, landslide });
-            this.audio.updateWind(wind);
-            this.audio.updateEarthquake(quake);
-
-            document.getElementById('val-wind').innerText = `${wind} m/s`;
-            document.getElementById('val-rain').innerText = `${Math.round(rain * 100)}%`;
-            document.getElementById('val-quake').innerText = `Mag ${quake.toFixed(1)}`;
-        };
-
-        if (sliderWind) sliderWind.addEventListener('input', updateDisasters);
-        if (sliderRain) sliderRain.addEventListener('input', updateDisasters);
-        if (sliderQuake) sliderQuake.addEventListener('input', updateDisasters);
-        if (checkSlide) checkSlide.addEventListener('change', updateDisasters);
+        const onChange = () => this.applySandboxDisasters();
+        if (sliderWind) sliderWind.addEventListener('input', onChange);
+        if (sliderRain) sliderRain.addEventListener('input', onChange);
+        if (sliderQuake) sliderQuake.addEventListener('input', onChange);
+        if (checkSlide) checkSlide.addEventListener('change', onChange);
     }
 }
 

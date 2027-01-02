@@ -92,6 +92,13 @@ test('instruktionerna säger sväng, vänd och var målet ligger', () => {
     assert.match(maneuverIcon('right'), /path/);
 });
 
+test('ett hörn som bilen kört förbi behåller svänginstruktionen', () => {
+    const route = findRoute(CAR_START, 'solbacken');
+    const car = { x: 31, z: 75, heading: Math.PI / 2, speed: 10 };
+    assert.equal(nextManeuver(route, car, 25).text, 'Sväng vänster nu');
+    assert.equal(nextManeuver(route, { x: 18, z: 72, heading: Math.PI / 2, speed: 16 }, 12).text, 'Sväng vänster nu');
+});
+
 test('bilen som följer vägvisningen kommer fram mellan alla tomter', () => {
     for (const fromId of ids) {
         for (const toId of ids) {

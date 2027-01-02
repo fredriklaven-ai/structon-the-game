@@ -327,6 +327,14 @@ export function nextManeuver(route, car, along) {
     const turn = route.turns.find((item) => item.at > along - 2);
     const toTurn = turn ? Math.max(0, turn.at - along) : Infinity;
 
+    // Har bilen just passerat ett hörn utan att ha svängt färdigt gäller samma sväng.
+    const passed = route.turns.find((item) => along - item.at >= 2 && along - item.at < 10);
+    if (passed && Math.abs(delta) > 0.8) {
+        const before = pointAlong(route, passed.at - 1).heading;
+        if (Math.abs(angleDelta(car.heading || 0, before)) < ALIGN_ANGLE) {
+            return { kind: passed.side, distance: 0, text: `Sväng ${SIDE_TEXT[passed.side]} nu` };
+        }
+    }
     // Står bilen snett mot rutten, till exempel i en korsning, gäller svängen direkt.
     const inTurn = turn && toTurn < 12
         && Math.abs(angleDelta(car.heading || 0, pointAlong(route, turn.at + 1).heading)) < ALIGN_ANGLE;
@@ -338,7 +346,9 @@ export function nextManeuver(route, car, along) {
         return { kind: side, distance: 0, text: `Sväng ${SIDE_TEXT[side]}` };
     }
     if (turn) {
-        const text = toTurn < 8 ? `Sväng ${SIDE_TEXT[turn.side]} nu` : `Sväng ${SIDE_TEXT[turn.side]} om ${formatDistance(toTurn)}`;
+        // I högre fart behöver föraren börja svänga tidigare.
+        const now = Math.max(8, Math.abs(car.speed || 0) * 0.7);
+        const text = toTurn < now ? `Sväng ${SIDE_TEXT[turn.side]} nu` : `Sväng ${SIDE_TEXT[turn.side]} om ${formatDistance(toTurn)}`;
         return { kind: turn.side, distance: toTurn, text };
     }
     if (remaining < 30) {
@@ -377,7 +387,9 @@ export function updateNavigation(nav, car) {
     let current = nav;
     let spot = locateOnRoute(nav.route, car.x, car.z, nav.along);
     // På tomtmark utanför gatan behålls rutten tills bilen når en gata.
-    const offRoute = spot.offset > OFF_ROUTE_LIMIT && onRoad(car.x, car.z);
+    // Nära starten får bilen mer utrymme att vända innan vägen räknas om.
+    const limit = nav.best < 12 ? OFF_ROUTE_LIMIT + 10 : OFF_ROUTE_LIMIT;
+    const offRoute = spot.offset > limit && onRoad(car.x, car.z);
     const backtracked = nav.best - spot.along > 14;
     if (offRoute || backtracked) {
         const fresh = plan(nav.plotId, car);

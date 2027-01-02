@@ -478,6 +478,22 @@ export function frameFloorLevels(bars) {
     return floors;
 }
 
+/** Fasaden på en klar tomt följer den sparade stommens mått, inte en schablon. */
+export function frameCladdingSpec(built, useId) {
+    if (!built?.fromFrame) return null;
+    const kind = useId === 'villa' ? 'wood' : (USE_CITY_KIND[useId] || built.kind || 'plaster');
+    const levels = frameFloorLevels(built.bars);
+    return {
+        width: built.width,
+        depth: built.depth,
+        height: built.height,
+        floors: Math.max(1, levels.length - 1),
+        levels,
+        kind: kind === 'plaster' ? 'wood' : kind,
+        pitched: useId === 'villa' || kind === 'wood' || kind === 'plaster'
+    };
+}
+
 export function playerBuildingSpec(completion, site) {
     const pad = site?.site === 'demolished'
         ? { maxW: 7.2, maxD: 6.4 }

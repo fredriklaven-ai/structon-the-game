@@ -228,6 +228,8 @@ function centralplan(set) {
     }
     for (const z of [104, 136]) {
         m.cylinder(-60, Y, z, 0.1, 0.06, 12, '#d8d6d0', 6);
+        // Flaggdukarna ritas av gatulivet, utom när det är avstängt.
+        if (new URLSearchParams(globalThis.location?.search || '').get('liv') !== 'av') continue;
         const cloth = (a, b, c, d, col, o = 0) => set.get('matte').sheet([-60 + o, Y + a, z + b], [-60 + o, Y + a, z + d], [-60 + o, Y + c, z + d], [-60 + o, Y + c, z + b], col);
         cloth(10.2, 0, 11.8, 2.6, '#3d5a80');
         for (const o of [-0.02, 0.02]) { cloth(10.85, 0, 11.15, 2.6, '#c9a640', o); cloth(10.2, 0.8, 11.8, 1.1, '#c9a640', o * 1.5); }

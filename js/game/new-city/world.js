@@ -8,6 +8,7 @@ import { addCitylaget, buildLandmarks } from './landmarks.js';
 import { BOUNDS, CLOCK_TOWER, PALACE, STATION, center, groundAt } from './map.js';
 import { LEVEL, planHeight } from './street-plan.js';
 import { buildCityStreets } from './streets.js';
+import { withStreetTrees } from './life/layout.js';
 
 export { createStreetNetwork };
 
@@ -22,7 +23,7 @@ export function createWorld(library) {
     return {
         map: {
             network, bounds: BOUNDS, groundAt, buildings, blockers, feet,
-            furniture: cityFurniture(network), buildStreets: buildCityStreets
+            furniture: withStreetTrees(cityFurniture(network)), buildStreets: buildCityStreets
         },
         extra: buildLandmarks(library, city)
     };

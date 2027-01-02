@@ -44,6 +44,7 @@ export class Pedestrians {
         this.time = 0;
         this.spawnClock = 0;
         this.crossed = 0;
+        this.detours = [];
         this.mood = null;
         this.setMood('sen_eftermiddag');
     }
@@ -290,7 +291,13 @@ export class Pedestrians {
         const e = p.edge;
         sample(e, p.dir > 0 ? p.s : e.len - p.s, tmp);
         const fx = tmp.fx * p.dir, fz = tmp.fz * p.dir;
-        const x = tmp.x + fz * p.off, z = tmp.z - fx * p.off;
+        let x = tmp.x + fz * p.off, z = tmp.z - fx * p.off;
+        for (const d of this.detours) {
+            const u = Math.abs((x - d.x) * d.fx + (z - d.z) * d.fz), w = (x - d.x) * d.fz - (z - d.z) * d.fx;
+            if (u > d.len + 4 || Math.abs(w) > 1.5) continue;
+            const k = Math.min(1, (d.len + 4 - u) / 4), to = Math.max(w, w + (d.shift - w) * k);
+            x += d.fz * (to - w); z -= d.fx * (to - w);
+        }
         const k = dt >= 1 ? 1 : Math.min(1, dt * 8);
         p.x += (x - p.x) * k;
         p.z += (z - p.z) * k;

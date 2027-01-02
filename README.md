@@ -71,6 +71,7 @@ Staden ritas av modulerna i `js/game/city-render/`: himmel och ljus, PBR-materia
 - **Körning i nya staden**: S bromsar och backar sedan, mellanslag är handbroms och R ställer bilen i närmaste körfält och C växlar till en högre kamera.
 - **Kvarter i nya staden**: `js/game/new-city/blocks.js` delar kvarteren i 60 hus som byggs med fasaderna i `city-render`. Centralstationen, Centralplan, slottet och Cityläget finns i `new-city/landmarks.js`.
 - **Trafik och gående i nya staden**: `js/game/new-city/life/` sköter trafik med signaler och buss, gående och automatisk inbromsning. Antalet följer grafiknivån och ljusläget. `?stad=ny&liv=av` stänger av gatulivet.
+- **Gatumiljö och ljud i nya staden**: Samma mapp lägger till gatuträd, möbler vid entréerna, skyltar, busskurer, 40 parkerade fordon, tåg, pendelbåt, måsar och flaggor. Vid färdiga hus kommer cyklar, brevlåda och krukor. `life/sound.js` skapar motorljud, däckljud och miljöljud som skiljer sig mellan city, hamnen och skogen.
 
 Renderingen är oberoende av kartan. `legacy.js` och `legacy-map.js` kopplar in den nuvarande staden. En ny karta använder `CityRenderer` direkt:
 

@@ -123,7 +123,8 @@ class Parts {
     }
 }
 
-export function makeCar(color = CAR_COLOR, { rack = true, dirt = 1 } = {}) {
+/** extra(parts, materials) kan lägga till delar på karossen. */
+export function makeCar(color = CAR_COLOR, { rack = true, dirt = 1, extra = null } = {}) {
     const car = new THREE.Group();
     const paint = patchMaterial(new THREE.MeshPhysicalMaterial({
         color, roughness: 0.45, metalness: 0.25, clearcoat: 0.4, clearcoatRoughness: 0.15
@@ -185,6 +186,7 @@ export function makeCar(color = CAR_COLOR, { rack = true, dirt = 1 } = {}) {
     P.box(0.5, 0.11, 0.03, plate, 0, 0.42, 2.32);
     P.box(0.4, 0.02, 0.03, trim, 0.1, 1.08, -2.15, 0, 0.15);
     P.add(new THREE.CylinderGeometry(0.04, 0.04, 0.1, 8), chrome, 0.5, 0.3, -2.3, Math.PI / 2);
+    extra?.(P, { paint, glass, trim, chrome, plate, head, tail, std });
     const body = P.build(new THREE.Group());
     car.add(body);
 

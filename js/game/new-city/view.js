@@ -8,7 +8,11 @@ import { CITY_PLOTS } from '../city.js';
 import { playerBuildingSpec } from '../development.js';
 import { CityRenderer } from '../city-render/index.js';
 import { controlsHost } from '../city-render/legacy.js';
-import { center, places } from './map.js';
+import { center, places, surfaceHeight } from './map.js';
+import { sharedUniforms } from '../city-render/atmosphere.js';
+import { cityCollider } from './collision.js';
+import { makeCompanyCar, poseCar } from './company-car.js';
+import { ChaseCamera, Suspension } from './rig.js';
 import { Measurement } from './measure.js';
 import { buildPlot, createWorld } from './world.js';
 import { bindDriveKeys, createImpactSound } from './controls.js';
@@ -52,9 +56,12 @@ export class NewCityView {
         const css = document.createElement('style');
         css.textContent = '#game-canvas.city-mirrored{transform:none}';
         document.head.appendChild(css);
-        this.impacts = createImpactSound();
+        this.rig = new ChaseCamera(cityCollider());
+        this.suspension = new Suspension(surfaceHeight);
+        this.impacts = createImpactSound((k) => this.suspension.bump(k));
         bindDriveKeys({
-            r: () => { driveEnv.reset = true; }
+            r: () => { driveEnv.reset = true; },
+            c: () => this.rig.toggle()
         });
     }
 
@@ -76,7 +83,7 @@ export class NewCityView {
             this.scene.add(s);
             return s;
         });
-        this.car = this.gfx.makeCar();
+        this.car = makeCompanyCar(this.gfx);
         this.scene.add(this.car);
     }
 
@@ -102,7 +109,16 @@ export class NewCityView {
     syncCar(carState, dt = 1 / 60) {
         this.ensureBuilt();
         if (!carState) return;
-        this.gfx.follow(this.car, carState, dt);
+        const pose = this.suspension.update(carState, dt);
+        poseCar(this.car, carState, pose);
+        this.car.userData.headlight.intensity = 60 * sharedUniforms.uLamps.value;
+        const c = this.rig.update(carState, dt, pose.y);
+        this.gfx.placeCamera(c.x, c.y, c.z, c.tx, c.ty, c.tz);
+        if (Math.abs(c.fov - this.camera.fov) > 0.01) {
+            this.camera.fov = c.fov;
+            this.camera.updateProjectionMatrix();
+        }
+        this.camera.updateMatrixWorld();
     }
 
     render(carState, width, height, completed = []) {

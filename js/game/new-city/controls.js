@@ -33,7 +33,7 @@ export function playThud(strength) {
     osc.stop(t + 0.32);
 }
 
-export function createImpactSound() {
+export function createImpactSound(onHit) {
     let seen = driveEnv.impacts, last = 0;
     return (now) => {
         if (driveEnv.impacts === seen) return;
@@ -41,5 +41,6 @@ export function createImpactSound() {
         if (now - last < 0.3) return;
         last = now;
         playThud(driveEnv.impact);
+        onHit?.(driveEnv.impact);
     };
 }

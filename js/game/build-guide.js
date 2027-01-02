@@ -6,7 +6,7 @@
 import { checkDevelopmentConstraints } from './development.js';
 
 const HOW_TO = [
-    'Nod: tryck på planet. Punkten snäpper till närmaste meter.',
+    'Nod: dra en pelare eller balk. Noderna skapas i ändarna och snäpper till närmaste meter. Ett tryck utan drag lämnar ingen nod.',
     'Pelare: välj Pelare och dra rakt upp från en nod.',
     'Balk: välj Balk och dra sidledes mellan två noder.',
     'Analys: när kraven är nådda, välj Analys eller Invig projektet.'

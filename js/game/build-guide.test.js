@@ -27,6 +27,8 @@ test('tom tomt ber om material och förklarar noder, balkar och pelare', () => {
     assert.match(guide.next, /Beställ/);
     assert.equal(guide.how.length, 4);
     assert.match(guide.how[0], /Nod/);
+    assert.match(guide.how[0], /dra en pelare eller balk/i);
+    assert.match(guide.how[0], /tryck utan drag/i);
     assert.match(guide.how[1], /Pelare/);
     assert.match(guide.how[2], /Balk/);
     assert.match(guide.how[3], /Analys/);

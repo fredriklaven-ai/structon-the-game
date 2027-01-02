@@ -46,8 +46,17 @@ function archWindow(set, f, u, y, w, h, seed, lit = -1) {
     const t = set.get('plaster');
     t.rect(f, u - r - 0.3, y - 0.3, u + r + 0.3, top, 0.04, TRIM);
     disc(t, f, u, top, r + 0.3, 0.04, TRIM, 0, Math.PI, 10);
-    set.glass(f, u - r, y, u + r, top, 0.07, { seed, room: 1, threshold: lit, bars: 3, frame: '#3a322a' });
+    const big = w > 5;
+    set.glass(f, u - r, y, u + r, top, 0.07, { seed, room: 2, threshold: lit, bars: big ? 4 : 3, frame: '#3a322a' });
     disc(set.get('darkglass'), f, u, top, r, 0.07, '#3a4044', 0, Math.PI, 10);
+    if (big) {
+        const bars = set.get('paint');
+        for (let i = 1; i < 8; i++) {
+            const a = (i / 8) * Math.PI, dx = Math.cos(a), dy = Math.sin(a), px = dy * 0.07, py = -dx * 0.07;
+            bars.quad(f(u - px, top - py, 0.1), f(u + px, top + py, 0.1), f(u + dx * r + px, top + dy * r + py, 0.1), f(u + dx * r - px, top + dy * r - py, 0.1), '#3a322a');
+        }
+        bars.rect(f, u - r, (y + top) / 2 - 0.06, u + r, (y + top) / 2 + 0.06, 0.1, '#3a322a');
+    }
     ledge(t, f, u - 0.25, top + r - 0.2, u + 0.25, top + r + 0.5, 0.2, TRIM);
     ledge(t, f, u - r - 0.4, y - 0.45, u + r + 0.4, y - 0.2, 0.25, TRIM);
 }
@@ -119,7 +128,7 @@ function station(set) {
     }
     for (const d of [-6, -2, 2, 6]) {
         set.get('paint').rect(f, m + d - 1.6, 0, m + d + 1.6, 4.2, 0.14, '#3a2a20');
-        set.glass(f, m + d - 1.3, 0.3, m + d + 1.3, 3.9, 0.16, { seed: rng(), room: 1, threshold: -1, bars: 1, frame: '#3a2a20' });
+        set.glass(f, m + d - 1.3, 0.3, m + d + 1.3, 3.9, 0.16, { seed: rng(), room: 2, threshold: -1, bars: 1, frame: '#3a2a20' });
     }
     // Skärmtak över entrén.
     set.get('metal').obox(f, 1, 4.8, 0, f.width - 1, 5.3, 6, IRON);

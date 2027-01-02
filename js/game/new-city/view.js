@@ -80,7 +80,7 @@ export class NewCityView {
         this.labels = places().filter((p) => p.id !== 'vasagatan').map((p) => {
             const at = p.lot ? center(p.lot) : p.id === 'centralstationen' ? { x: -75, z: 149 } : p.at;
             const s = label(p.name);
-            s.position.set(at.x, p.lot ? 9 : p.id === 'centralplan' ? 12 : p.id === 'centralstationen' ? 50 : 31, at.z);
+            s.position.set(at.x, p.lot ? 9 : p.id === 'centralplan' ? 8 : p.id === 'centralstationen' ? 50 : 31, at.z);
             this.scene.add(s);
             return s;
         });

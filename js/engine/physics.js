@@ -229,6 +229,25 @@ export class PhysicsEngine {
         // Spetsbärande: förankra tippen i/till berg
         this._tryPinEndBearingTip(member.nodeA, mat);
         this._tryPinEndBearingTip(member.nodeB, mat);
+        this._holdPileHead(member);
+    }
+
+    /** Påle till berg håller också grundnoden, så skred inte drar iväg sockeln. */
+    _holdPileHead(member) {
+        const a = member.nodeA;
+        const b = member.nodeB;
+        if (!a || !b) return;
+        const tip = a.isBedrockPinned && !b.isBedrockPinned ? a : (b.isBedrockPinned && !a.isBedrockPinned ? b : null);
+        const head = tip === a ? b : tip === b ? a : null;
+        if (!tip || !head) return;
+        const terrain = this.terrain;
+        const surf = terrain ? terrain.surfaceY(head.x) : 0;
+        if (head.y > surf + 0.45) return;
+        head.fixed = true;
+        head.initialFixed = true;
+        head.isBedrockPinned = true;
+        head.initialBedrockPinned = true;
+        head.isGroundAnchor = true;
     }
 
     _tryPinPileToBedrock(node) {

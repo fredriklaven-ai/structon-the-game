@@ -96,3 +96,32 @@ test('grundlagd, strävad villa på fast mark står emot vindlast utan att glida
     assert.ok(physics.stats.buildingHeight >= lvl.targetHeight - 0.5,
         `höjden ska hållas (blev ${physics.stats.buildingHeight} m)`);
 });
+
+test('påle till berg håller grundnoden vid skred', () => {
+    const physics = new PhysicsEngine();
+    const environment = new EnvironmentEngine();
+    const plotGround = {
+        seed: 91,
+        leftX: -12,
+        rightX: 12,
+        surfaceY: 0,
+        bedrockY: -5.4,
+        surfaceAmp: 1.2,
+        bedrockAmp: 1.4,
+        soilType: 'soft_clay',
+        soilLayers: [
+            { type: 'soft_clay', share: 0.7 },
+            { type: 'moraine', share: 0.3 }
+        ]
+    };
+    const terrain = new TerrainEngine(plotGround);
+    physics.terrain = terrain;
+    environment.terrain = terrain;
+    const surf = terrain.surfaceY(0);
+    const head = physics.addNode(0, surf, false, 'soft_clay', 0);
+    const tip = physics.addNode(0, terrain.bedrockY(0) - 0.4, false, 'bedrock', 0);
+    physics.addMember(head, tip, 'pile_driven');
+    assert.equal(tip.isBedrockPinned, true);
+    assert.equal(head.isBedrockPinned, true);
+    assert.equal(head.fixed, true);
+});

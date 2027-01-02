@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cityCollider, createCollider } from './collision.js';
-import { START, createDriver, findPath, inside, measureRoute, places, surfaceHeight } from './map.js';
+import { START, createDriver, findPath, inside, measureRoute, places } from './map.js';
+import { planHeight as surfaceHeight } from './street-plan.js';
 import { CAMERA_MODES, ChaseCamera, MAX_TILT, Suspension } from './rig.js';
 import { createVehicle, stepVehicle } from './vehicle.js';
 

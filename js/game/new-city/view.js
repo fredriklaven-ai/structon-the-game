@@ -8,10 +8,11 @@ import { CITY_PLOTS } from '../city.js';
 import { playerBuildingSpec } from '../development.js';
 import { CityRenderer } from '../city-render/index.js';
 import { controlsHost } from '../city-render/legacy.js';
-import { center, places, surfaceHeight } from './map.js';
+import { center, places } from './map.js';
 import { sharedUniforms } from '../city-render/atmosphere.js';
 import { cityCollider } from './collision.js';
 import { makeCompanyCar, poseCar } from './company-car.js';
+import { planHeight } from './street-plan.js';
 import { ChaseCamera, Suspension } from './rig.js';
 import { Measurement } from './measure.js';
 import { buildPlot, createWorld } from './world.js';
@@ -57,7 +58,7 @@ export class NewCityView {
         css.textContent = '#game-canvas.city-mirrored{transform:none}';
         document.head.appendChild(css);
         this.rig = new ChaseCamera(cityCollider());
-        this.suspension = new Suspension(surfaceHeight);
+        this.suspension = new Suspension(planHeight);
         this.impacts = createImpactSound((k) => this.suspension.bump(k));
         bindDriveKeys({
             r: () => { driveEnv.reset = true; },

@@ -167,6 +167,8 @@ export class CityRenderer {
         root.traverse((node) => {
             const mat = node.material;
             if (!node.isMesh || !mat?.isMeshStandardMaterial || mat.userData.cityPatched) return;
+            // Delar med egen data behålls som de är, till exempel stommen i spelarens hus.
+            if (Object.keys(node.userData).length) return;
             mat.color.getHSL(hsl, THREE.SRGBColorSpace);
             node.geometry.computeBoundingBox();
             node.geometry.boundingBox.getSize(size);

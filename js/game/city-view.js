@@ -4,10 +4,13 @@
  * webbläsarstad, inte en storfilmsproduktion.
  */
 
-import * as THREE from 'three';
-import { CITY_PLOTS, RAIL_BRIDGE, isLand, plotBuildingPoint, plotSite } from './city.js';
 import { LegacyCityRenderer } from './city-render/legacy.js';
+import * as THREE from 'three';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
 import { playerBuildingSpec } from './development.js';
+
+const SIDEWALK = 2.35;
+const CURB = 0.16;
 
 function hash(n) {
     const x = Math.sin(n * 127.1) * 43758.5453;

@@ -144,7 +144,8 @@ export const OUTER_VOLUMES = [
     rect(-490, 140, -320, 158, { height: 17, style: 'classic' })
 ];
 
-export const START = { x: 100, z: 168, heading: -Math.PI / 2 };
+// Utanför Citylägets räckvidd, med stängslet snett fram och klocktornet rakt fram.
+export const START = { x: 118, z: 166.75, heading: -Math.PI / 2 };
 
 const N = 0, E = Math.PI / 2, S = Math.PI, W = -Math.PI / 2;
 

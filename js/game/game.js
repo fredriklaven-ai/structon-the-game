@@ -34,7 +34,8 @@ import {
 } from './city.js';
 import { drawPlotMap, plotAtMapPoint, plotMapEntries, shortPrice } from './plot-map.js';
 import { formatDistance, hasArrived, maneuverIcon, startNavigation, updateNavigation } from './navigation.js';
-import { RouteView } from './route-view.js';
+import { RouteMarkers } from './drive-hud/route-markers.js';
+import { DriveHud } from './drive-hud/hud.js';
 import {
     PLOTS,
     createCompany,
@@ -96,7 +97,7 @@ export class StructonGame {
         this.nearbyPlotId = null;
         this.plotMapOpen = false;
         this.navigation = null;
-        this.routeView = this.cityView ? new RouteView(this.cityView.scene) : null;
+        this.routeView = this.cityView ? new RouteMarkers(this.cityView.scene) : null;
         this.sandboxLive = false;
         this.rentSaveTimer = 0;
 
@@ -140,6 +141,7 @@ export class StructonGame {
         });
 
         this.story = new Story(this);
+        this.driveHud = new DriveHud(this);
 
         this.initCallbacks();
         this.bindDOMButtons();
@@ -1481,6 +1483,7 @@ export class StructonGame {
             const dt = Math.min(0.05, elapsed);
             this.lastFrameTime = timestamp;
             this.story?.tick(Math.min(0.25, elapsed));
+            this.driveHud?.tick(Math.min(0.25, elapsed));
 
             if (!this.isPaused && !this.story?.holds) {
                 if (this.gameState !== 'drive' && this.currentLevel?.development) this.tickRent(dt);

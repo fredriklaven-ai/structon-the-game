@@ -7,6 +7,8 @@
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
 import { canBuyPlot, hasAgreement, needsAgreement, plotById } from './development.js';
 import { remainingPoints } from './navigation.js';
+import { NEW_CITY } from './new-city/adapter.js';
+import { NEW_LABEL_SHIFT, drawNewLand } from './drive-hud/overview.js';
 
 export function plotStatus(company, plotId) {
     if ((company?.completed || []).some((item) => item.plotId === plotId)) return 'klar';
@@ -173,7 +175,8 @@ export function drawPlotMap(canvas, company, nav = null) {
     ctx.fillText('N', 8, 16);
 
     ctx.fillStyle = '#6d7f58';
-    for (const land of LANDMASSES) {
+    if (NEW_CITY) drawNewLand(ctx, (x, z) => projectToMap(x, z, width, height, bounds));
+    else for (const land of LANDMASSES) {
         const p = projectToMap(land.x, land.z, width, height, bounds);
         ctx.beginPath();
         ctx.ellipse(p.x, p.y, land.rx * p.scale, land.rz * p.scale, 0, 0, Math.PI * 2);
@@ -233,7 +236,7 @@ export function drawPlotMap(canvas, company, nav = null) {
 
     for (const entry of plotMapEntries(company)) {
         const p = projectToMap(entry.x, entry.z, width, height, bounds);
-        const shift = LABEL_SHIFT[entry.id] || { dx: 8, dy: -8 };
+        const shift = (NEW_CITY ? NEW_LABEL_SHIFT : LABEL_SHIFT)[entry.id] || { dx: 8, dy: -8 };
         drawLabel(ctx, entry.name, p.x + shift.dx, p.y + shift.dy, width, height);
     }
     if (nav?.place?.name) {

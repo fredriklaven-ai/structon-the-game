@@ -3,6 +3,7 @@
  */
 
 import { designMaterials } from './projektering.js';
+import { toPerMonth } from './economy.js';
 import { INCIDENT_DAYS, INCIDENT_SHARE, TRAFFIC_PLAN_COST, setTrafficPlan } from './risk.js';
 import { DELAY_COST_PER_DAY, MAX_LATE_DAYS, assessDelay, constructionSchedule, equivalentBays } from './schedule.js';
 
@@ -17,7 +18,7 @@ const row = (label, value) => `<div class="report-row"><span>${label}</span> <st
 export function reportMarkup(settlement, plot, use, cash = settlement.cashAfter) {
     const r = settlement.result;
     const notes = [r.ok
-        ? `${plot.name} blev ${use.name}. Huset står i staden och hyran tickar när du kör.`
+        ? `${plot.name} blev ${use.name}. Huset står i staden och ger hyra. En hyresmånad är en minut.`
         : r.reasons.join(' ')];
     if (r.incident) {
         notes.push(`Tillbud under bygget: ${r.incidentKind || 'på arbetsplatsen'}. Ingen skadades, men det kostade ${dayText(r.incidentDays)} och ${kr(r.incidentCost)}.`);
@@ -40,8 +41,9 @@ export function reportMarkup(settlement, plot, use, cash = settlement.cashAfter)
                     ${r.incident ? row('Tillbud:', kr(r.incidentCost)) : ''}
                     ${r.trafficPlan ? row('Trafikanordningsplan:', kr(r.trafficPlanCost)) : ''}
                     ${row('Totalt:', kr(r.totalCost))}
-                    ${row('Hyra:', `${kr(r.rentPerSecond)}/s`)}
+                    ${row(r.quality === 'high' ? 'Hyra (+10 % för god marginal):' : r.quality === 'low' ? 'Hyra (−10 % för liten marginal):' : 'Hyra:', `${kr(toPerMonth(r.rentPerSecond))}/mån`)}
                     ${row('Kassa:', kr(cash))}
+                    ${settlement.debtAfter > 0 ? row('Skuld (betalas med halva hyran):', kr(settlement.debtAfter)) : ''}
                 </div>
             </div>
             <div class="report-actions">

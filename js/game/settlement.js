@@ -6,6 +6,7 @@
 
 import { normalizeCompletedItem, persistActive, plotById, settleProject, useById } from './development.js';
 import { ensureRiskRoll } from './risk.js';
+import { charge, refund } from './economy.js';
 
 let counter = 0;
 
@@ -54,7 +55,8 @@ export function bookSettlement(company, result, id = newAttemptId()) {
     if (!Number.isFinite(cashDelta)) return null;
 
     const { plotId, useId } = active;
-    company.cash += cashDelta;
+    const payment = charge(company, -cashDelta);
+    if (cashDelta > 0) company.cash += cashDelta;
     if (result.ok) {
         company.completed.push(normalizeCompletedItem({
             plotId,
@@ -63,6 +65,7 @@ export function bookSettlement(company, result, id = newAttemptId()) {
             area: result.area,
             floors: result.floors,
             rentPerSecond: result.rentPerSecond,
+            quality: result.quality,
             structure: structuredClone(result.structure || []),
             collectedRent: 0
         }));
@@ -77,7 +80,9 @@ export function bookSettlement(company, result, id = newAttemptId()) {
         plotId,
         useId,
         cashDelta,
+        payment,
         cashAfter: company.cash,
+        debtAfter: Math.round(company.debt || 0),
         result: structuredClone(result)
     });
     return company.pendingSettlement;
@@ -111,7 +116,8 @@ export function resolveSettlement(company, id, action) {
     if (!settlement || settlement.id !== id) return null;
     if (action === 'retry') {
         if (settlement.result.ok) return null;
-        company.cash -= settlement.cashDelta;
+        if (settlement.payment && settlement.cashDelta <= 0) refund(company, settlement.payment);
+        else company.cash -= settlement.cashDelta;
     } else if (action === 'close') {
         persistActive(company);
         company.active = null;

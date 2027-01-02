@@ -105,7 +105,7 @@ test('byggkostnad per m2 beror på användning och tomt', () => {
     const dear = PLOTS.find((plot) => plot.id === 'citylaget');
     const villaCost = developmentCost(cheap, USES.villa, 100);
     const shopCost = developmentCost(dear, USES.shopping, 100);
-    assert.equal(villaCost, Math.round(100 * USES.villa.costPerM2 * cheap.costFactor));
+    assert.equal(villaCost, Math.round(540000 * 0.6 * 100 / 32));
     assert.ok(shopCost > developmentCost(dear, USES.villa, 100));
     assert.ok(developmentCost(cheap, USES.villa, 100) > developmentCost(dear, USES.villa, 100));
 });
@@ -171,7 +171,7 @@ test('uppgörelsen tar kostnad och startar hyra i stället för engångsintäkt'
     assert.equal(settled.income, 0);
     assert.equal(settled.incident, false);
     assert.ok(settled.rentPerSecond > 0);
-    assert.equal(settled.rentPerSecond, rentPerSecond(USES.villa, settled.area));
+    assert.equal(settled.rentPerSecond, 165000 / 60); // 1,5 gånger förvalet och god marginal
     assert.equal(settled.structure.length, 3);
     assert.ok(settled.profit < 0);
 

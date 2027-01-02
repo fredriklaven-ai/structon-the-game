@@ -61,6 +61,8 @@ import { newAttemptId, pendingSettlement, resolveSettlement, settleActiveProject
 import { reportMarkup, syncProjectControls } from './project-view.js';
 import { gameEvents } from './events.js';
 import { PlotCard } from './plot-card.js';
+import { rentRuns, scaledFrameCost, toPerMonth } from './economy.js';
+import { estimateProject } from './estimate.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -247,7 +249,7 @@ export class StructonGame {
                 : 0;
             const affordable = this.company.cash >= plot.price + agreementDue && !done && !owned;
             const enabled = !!done || canContinue || (!owned && !done);
-            const rent = done ? Math.round(done.rentPerSecond || 0) : 0;
+            const rent = done ? toPerMonth(done.rentPerSecond) : 0;
             const buyBtn = `
                     <button class="btn btn-sm ${enabled && !done ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled && !done ? '' : 'disabled'}>
                         ${done ? 'Uthyrd' : owned ? (busyElsewhere ? 'Väntar' : 'Fortsätt') : 'Köp tomt'}
@@ -262,7 +264,7 @@ export class StructonGame {
                     <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²${agreementDue ? ` · avtal ${agreementDue.toLocaleString('sv-SE')} kr` : ''}</p>
                     <p>Grund: ${plot.foundation} · Tid: ${plot.deadlineDays} dagar · Bygglov: ${plot.maxFloors} våningar</p>
                     <p>Tillbudsrisk: ${Math.round(plot.incidentRisk * 100)}% ${plot.incidentKind}</p>
-                    <p class="plot-problems">${done ? `Din fastighet · hyra ${rent.toLocaleString('sv-SE')} kr/s` : plot.problems.join(' · ')}</p>
+                    <p class="plot-problems">${done ? `Din fastighet · hyra ${rent.toLocaleString('sv-SE')} kr/mån` : plot.problems.join(' · ')}</p>
                     <div class="plot-actions">${buyBtn}${routeBtn}</div>
                 </article>
             `;
@@ -276,7 +278,7 @@ export class StructonGame {
                     <h2>Fastighetsmarknad</h2>
                     <strong>${cash} kr</strong>
                 </div>
-                <p class="market-lead">Kör till tomten. Du kan äga flera fastigheter; ett bygge i taget. Färdiga hus ger hyra medan du kör. Köp bara när bilen står vid tomten.</p>
+                <p class="market-lead">Kör till tomten. Du kan äga flera fastigheter; ett bygge i taget. Färdiga hus ger hyra medan du kör och bygger. En hyresmånad är en minut.${this.company.debt > 0 ? ` Skuld ${Math.round(this.company.debt).toLocaleString('sv-SE')} kr betalas med halva hyran.` : ''} Köp bara när bilen står vid tomten.</p>
                 <div class="plot-grid">${cards}</div>
                 ${resumeBtn}
                 <button class="btn btn-secondary" id="market-drive-btn">Tillbaka till bilen</button>
@@ -424,7 +426,7 @@ export class StructonGame {
         const uses = usesForPlot(plot).map((use) => `
             <button class="btn btn-primary use-btn" data-use="${use.id}">
                 ${use.name}<br>
-                <span>${use.minFloors} vån · pelare ${use.minColumnSpacing} m · ${use.incomePerM2.toLocaleString('sv-SE')} kr/m²</span>
+                <span>${use.minFloors} vån · pelare ${use.minColumnSpacing} m · ${estimateProject(plot, use).rentPerMonth.toLocaleString('sv-SE')} kr/mån</span>
             </button>
         `).join('');
         modal.innerHTML = `
@@ -653,13 +655,23 @@ export class StructonGame {
         const near = nearestPlot(this.company.car.x, this.company.car.z);
         this.nearbyPlotId = near?.id || null;
         this.updateNavigation();
+        this.tickRent(dt);
+        this.updateDriveHud();
+    }
+
+    tickRent(dt) {
+        if (!rentRuns({ gameState: this.gameState, developmentMode: this.developmentMode, paused: this.isPaused, hidden: document.hidden })) return;
         collectRent(this.company, dt);
         this.rentSaveTimer += dt;
         if (this.rentSaveTimer >= 4) {
             this.rentSaveTimer = 0;
             this.saveCompany();
         }
-        this.updateDriveHud();
+    }
+
+    frameCost(cost) {
+        const project = this.currentLevel?.development;
+        return this.developmentMode && project ? scaledFrameCost(plotById(project.plotId), useById(project.useId), cost) : cost;
     }
 
     completedPlot(plotId) {
@@ -676,7 +688,8 @@ export class StructonGame {
             ? plotGuide(this.company.car.x, this.company.car.z, this.company.car.heading)
             : null;
         const done = plot ? this.completedPlot(plot.id) : null;
-        const rentRate = Math.round(portfolioRentPerSecond(this.company));
+        const rentRate = toPerMonth(portfolioRentPerSecond(this.company));
+        const debt = Math.ceil(this.company.debt || 0);
         if (placeEl) {
             const landmark = this.company.car ? nearestLandmark(this.company.car.x, this.company.car.z) : null;
             if (plot && done) {
@@ -700,10 +713,11 @@ export class StructonGame {
         }
         const rentEl = document.getElementById('drive-rent');
         if (rentEl) {
-            rentEl.innerText = rentRate > 0
-                ? `Hyra ${rentRate.toLocaleString('sv-SE')} kr/s`
-                : '';
-            rentEl.style.display = rentRate > 0 ? '' : 'none';
+            rentEl.innerText = [
+                rentRate > 0 ? `Hyra ${rentRate.toLocaleString('sv-SE')} kr/mån` : '',
+                debt > 0 ? `Skuld ${debt.toLocaleString('sv-SE')} kr` : ''
+            ].filter(Boolean).join(' · ');
+            rentEl.style.display = rentRate > 0 || debt > 0 ? '' : 'none';
         }
         if (actionBtn) {
             const canOpen = !!plot && !done;
@@ -972,7 +986,7 @@ export class StructonGame {
 
         const lvl = this.currentLevel;
         const height = this.physics.stats.buildingHeight;
-        const cost = this.physics.stats.totalCost;
+        const cost = this.frameCost(this.physics.stats.totalCost);
 
         modal.innerHTML = `
             <div class="modal-content hammurabi-scroll" role="dialog" aria-labelledby="hammurabi-title">
@@ -1422,6 +1436,7 @@ export class StructonGame {
             this.lastFrameTime = timestamp;
 
             if (!this.isPaused) {
+                if (this.gameState !== 'drive' && this.currentLevel?.development) this.tickRent(dt);
                 if (this.gameState === 'drive') {
                     this.updateDrive(dt);
                 } else if (this.gameState === 'cladding') {
@@ -1480,7 +1495,7 @@ export class StructonGame {
         if (budgetLabel) budgetLabel.innerText = this.developmentMode ? 'Kassa' : 'Budget';
         if (budgetEl) {
             const rem = this.developmentMode
-                ? (this.gameState === 'report' ? this.company.cash : this.company.cash - stats.totalCost)
+                ? (this.gameState === 'report' ? this.company.cash : this.company.cash - this.frameCost(stats.totalCost))
                 : lvl.budget - stats.totalCost;
             budgetEl.innerText = `${rem.toLocaleString('sv-SE')} kr`;
             budgetEl.style.color = rem < 0 ? '#EF4444' : '#38BDF8';

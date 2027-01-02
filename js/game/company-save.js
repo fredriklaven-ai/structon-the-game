@@ -4,7 +4,7 @@
  * MIGRATIONS och höj COMPANY_SAVE_VERSION när gamla data måste skrivas om.
  */
 
-import { createCompany, needsAgreement, normalizeCompletedItem, persistActive, plotById } from './development.js';
+import { createCompany, migrateLegacyRent, needsAgreement, normalizeCompletedItem, persistActive, plotById } from './development.js';
 import { createCar } from './city.js';
 import { isRiskRoll } from './risk.js';
 import { preparationDays } from './schedule.js';
@@ -12,7 +12,7 @@ import { restoreSettlement } from './settlement.js';
 
 export const COMPANY_SAVE_KEY = 'structon_company';
 export const COMPANY_BACKUP_KEY = 'structon_company_backup';
-export const COMPANY_SAVE_VERSION = 1;
+export const COMPANY_SAVE_VERSION = 2;
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -44,6 +44,15 @@ const MIGRATIONS = [
             agreements,
             projects: Object.fromEntries(Object.entries(projects).map(([id, project]) => [id, rebase(project)])),
             active: isObject(save.active) ? rebase(save.active) : null
+        };
+    },
+    // 1 → 2: ny ekonomi. Gamla hus behåller minst sin hyra och negativ kassa blir skuld.
+    (save) => {
+        const cash = finite(save.cash, 0);
+        return {
+            ...save,
+            ...(cash < 0 ? { cash: 0, debt: -cash } : {}),
+            completed: list(save.completed).map((item) => (isObject(item) && item.plotId ? migrateLegacyRent(item) : item))
         };
     }
 ];
@@ -97,6 +106,8 @@ export function companyFromSave(save) {
         agreements: list(data.agreements),
         projects,
         rentBank: finite(data.rentBank, 0),
+        debt: Math.max(0, finite(data.debt, 0)),
+        credits: isObject(data.credits) ? data.credits : {},
         riskRolls: Object.fromEntries(Object.entries(isObject(data.riskRolls) ? data.riskRolls : {}).filter(([, roll]) => isRiskRoll(roll))),
         car: createCar(data.car),
         active,

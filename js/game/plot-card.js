@@ -3,9 +3,10 @@
  */
 
 import { confirmPurchase, plotCardModel } from './plot-purchase.js';
+import { toPerMonth } from './economy.js';
 
 export const formatKr = (value) => `${Math.round(value || 0).toLocaleString('sv-SE')}\u00a0kr`;
-const formatRent = (perSecond) => `${formatKr(perSecond)}/s`;
+const formatRent = (perSecond) => `${formatKr(toPerMonth(perSecond))}/mån`;
 const row = (label, value, cls = '') => `<div class="pc-row ${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
 
 export function plotCardMarkup(model, { canBuyHere = true, refused = false } = {}) {
@@ -21,7 +22,7 @@ export function plotCardMarkup(model, { canBuyHere = true, refused = false } = {
     if (model.status === 'refused') {
         notice = `<p class="pc-notice bad" role="status">Det saknas ${formatKr(model.shortfall)} till ${model.agreement ? 'tomten och avtalet' : 'tomten'}.${refused ? ' Kassan räcker inte än.' : ''}</p>`;
     } else if (model.cashAfter < 0) {
-        notice = `<p class="pc-notice warn">Kassan räcker till köpet men troligen inte till hela bygget.</p>`;
+        notice = `<p class="pc-notice warn">Kassan räcker till köpet. Det som saknas till bygget blir en skuld som betalas med halva hyran.</p>`;
     }
     if (!canBuyHere) notice += '<p class="pc-notice">Kör fram till tomten för att köpa den.</p>';
     const buyLabel = model.status === 'refused' ? 'Inte än' : `Köp för ${formatKr(model.price)}`;

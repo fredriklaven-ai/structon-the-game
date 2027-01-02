@@ -5,11 +5,12 @@
 
 import { LEVELS } from './levels.js';
 import { assessDelay } from './schedule.js';
+import { applyRent, buildCosts, defaultArea, qualityFor, rentPerMonth, toPerSecond } from './economy.js';
 import { assessRisk, drawRiskRoll, ensureRiskRoll } from './risk.js';
 
 export const STARTING_CASH = 2500000;
 export const FLOOR_HEIGHT = 3.2;
-/** Andel av försäljningsvärdet som hyra ger per sekund i staden. */
+/** Tidigare hyresnivå, reserv för hus utan känd tomt. */
 export const RENT_RATE = 0.0004;
 
 export const USE_CITY_KIND = {
@@ -266,6 +267,8 @@ export function createCompany() {
         agreements: [],
         projects: {},
         rentBank: 0,
+        debt: 0,
+        credits: {},
         riskRolls: {},
         pendingSettlement: null,
         active: null
@@ -314,7 +317,7 @@ export function collectRent(company, dt) {
         rate += rent;
         item.collectedRent = (item.collectedRent || 0) + rent * dt;
     }
-    company.rentBank = (company.rentBank || 0) + rate * dt;
+    company.rentBank = (company.rentBank || 0) + applyRent(company, rate * dt);
     const payout = Math.floor(company.rentBank);
     if (payout > 0) {
         company.cash += payout;
@@ -531,12 +534,13 @@ export function normalizeCompletedItem(item) {
         : (use?.minFloors || 1);
     const rent = Number(item.rentPerSecond);
     return {
+        ...(item.quality ? { quality: item.quality } : {}),
         plotId: item.plotId,
         useId: item.useId,
         profit: item.profit,
         area: resolvedArea,
         floors: resolvedFloors,
-        rentPerSecond: Number.isFinite(rent) && rent > 0 ? rent : rentPerSecond(use, resolvedArea),
+        rentPerSecond: Number.isFinite(rent) && rent > 0 ? rent : (toPerSecond(rentPerMonth(plot, use, defaultArea(use))) || rentPerSecond(use, resolvedArea)),
         structure: Array.isArray(item.structure) ? item.structure : [],
         collectedRent: Number(item.collectedRent) || 0
     };
@@ -827,15 +831,29 @@ export function checkDevelopmentConstraints(plot, use, stats, members) {
     return { ok: reasons.length === 0, reasons, floors, spacing };
 }
 
+/** Flyttar ett gammalt hus till den nya hyran. Hyran sänks aldrig. */
+export function migrateLegacyRent(item) {
+    const plot = plotById(item.plotId);
+    const use = useById(item.useId);
+    const area = Number(item.area);
+    const hasArea = Number.isFinite(area) && area > 0;
+    const stored = Number(item.rentPerSecond);
+    const legacy = Number.isFinite(stored) && stored > 0
+        ? stored
+        : rentPerSecond(use, hasArea ? area : Math.round((plot?.areaM2 || 0) * 0.45));
+    const next = toPerSecond(rentPerMonth(plot, use, hasArea ? area : defaultArea(use)));
+    return { ...item, rentPerSecond: Math.max(legacy, next) };
+}
+
 export function developmentCost(plot, use, areaM2) {
-    return Math.round(areaM2 * use.costPerM2 * plot.costFactor);
+    return buildCosts(plot, use, areaM2, 0).siteCost;
 }
 
 /**
  * Räknar fram utfallet för ett försök utan att ändra företaget.
  * `riskRoll` är tomtens sparade dragning; utan den dras en ny med `rng`.
  */
-export function settleProject({ plot, use, stats, members, daysUsed, structureCost, riskRoll, trafficPlan = false, rng = Math.random }) {
+export function settleProject({ plot, use, stats, members, daysUsed, structureCost, riskRoll, trafficPlan = false, rng = Math.random, withQuality = true }) {
     const check = checkDevelopmentConstraints(plot, use, stats, members);
     const footprint = buildingFootprint(members);
     const measured = structureMeasured(members);
@@ -843,7 +861,7 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
         buildingWidth: measured ? footprint.width : stats?.buildingWidth,
         buildingDepth: measured ? footprint.depth : stats?.buildingDepth
     }, check.floors);
-    const siteCost = developmentCost(plot, use, area);
+    const { siteCost, structureCost: frameCost } = buildCosts(plot, use, area, structureCost || 0);
     const risk = assessRisk(plot, { siteCost, roll: riskRoll || drawRiskRoll(rng), trafficPlan });
     const plannedDays = Number(daysUsed) || 0;
     const { lateDays, delayCost, tooLate } = assessDelay(plot, plannedDays, risk.incidentDays);
@@ -851,7 +869,9 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
     const failure = !structuralOk ? 'structure' : !check.ok ? 'constraints' : tooLate ? 'late' : null;
     const ok = !failure;
     const income = 0;
-    const totalCost = Math.round((structureCost || 0) + siteCost + delayCost + risk.overrun + risk.incidentCost + risk.trafficPlanCost);
+    const { quality, factor } = qualityFor(withQuality ? (Number(stats?.maxStressRatio) || 0) : NaN);
+    const monthlyRent = ok ? rentPerMonth(plot, use, area, factor) : 0;
+    const totalCost = Math.round(frameCost + siteCost + delayCost + risk.overrun + risk.incidentCost + risk.trafficPlanCost);
     return {
         ok,
         failure,
@@ -865,14 +885,16 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
         area,
         maxStress: Number(stats?.maxStressRatio) || 0,
         siteCost,
-        structureCost: Math.round(structureCost || 0),
+        structureCost: frameCost,
         daysUsed: plannedDays + risk.incidentDays,
         deadlineDays: plot.deadlineDays,
         delayCost,
         lateDays,
         ...risk,
         income,
-        rentPerSecond: ok ? rentPerSecond(use, area) : 0,
+        quality: ok ? quality : null,
+        rentPerMonth: monthlyRent,
+        rentPerSecond: toPerSecond(monthlyRent),
         structure: structureSnapshot(members),
         profit: income - totalCost,
         totalCost

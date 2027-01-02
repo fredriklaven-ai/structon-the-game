@@ -29,7 +29,7 @@ export function estimateProject(plot, use, { design = defaultDesign(plot, use), 
         const days = projectDays(plot, use, {}, physics.members, (x) => physics.terrain.surfaceY(x));
         const result = settleProject({
             plot, use, stats: physics.stats, members: physics.members,
-            daysUsed: days, structureCost: physics.stats.totalCost, riskRoll: CALM
+            daysUsed: days, structureCost: physics.stats.totalCost, riskRoll: CALM, withQuality: false
         });
         build = {
             useId: use.id,
@@ -39,7 +39,8 @@ export function estimateProject(plot, use, { design = defaultDesign(plot, use), 
             lateDays: result.lateDays,
             delayCost: result.delayCost,
             buildCost: result.totalCost,
-            rentPerSecond: result.rentPerSecond
+            rentPerSecond: result.rentPerSecond,
+            rentPerMonth: result.rentPerMonth
         };
         cache.set(key, build);
     }

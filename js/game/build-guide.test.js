@@ -56,7 +56,7 @@ test('en rest pelare ber om en balk mellan noder', () => {
     });
     assert.equal(guide.id, 'beam');
     assert.equal(guide.recommendTool, 'build');
-    assert.match(guide.next, /samma höjd/);
+    assert.match(guide.next, /Dra från en nod/);
 });
 
 test('en låg stomme säger att huset inte är redo än', () => {
@@ -122,6 +122,98 @@ test('saknat djup pekar på byggplanet innan analys', () => {
     assert.equal(guide.id, 'raise');
     assert.match(guide.next, /djup/i);
     assert.match(guide.next, /byggplanet/);
+});
+
+test('grund och påle räknas inte som balk eller pelare', () => {
+    const foundation = {
+        ...member(node(0, 0), node(4, 0)),
+        materialKey: 'concrete_cast',
+        material: { isFoundation: true }
+    };
+    const pile = {
+        ...member(node(0, 0), node(0, -2)),
+        materialKey: 'pile_driven',
+        material: { isPile: true }
+    };
+    const column = member(node(0, 0), node(0, 3));
+    assert.deepEqual(classifyFrame([foundation, pile]), { columns: 0, beams: 0 });
+    const afterColumn = buildGuide({
+        members: [column, foundation, pile],
+        targetHeight: 6.4,
+        orderedMaterials: ['column_wood', 'wood']
+    });
+    assert.equal(afterColumn.id, 'beam');
+});
+
+test('en balk som lutar en meter räknas ändå som balk', () => {
+    const members = [
+        member(node(0, 0), node(0, 3)),
+        member(node(4, 0), node(4, 4)),
+        member(node(0, 3), node(4, 4))
+    ];
+    assert.equal(classifyFrame(members).beams, 1);
+    const guide = buildGuide({ members, targetHeight: 6.4 });
+    assert.notEqual(guide.id, 'beam');
+});
+
+test('en lös nod under drag gör inte huset redo', () => {
+    const members = [
+        member(node(0, 0, 0), node(0, 3, 0)),
+        member(node(4, 0, 0), node(4, 3, 0)),
+        member(node(0, 3, 0), node(4, 3, 0))
+    ];
+    const guide = buildGuide({
+        members,
+        buildingHeight: 8,
+        targetHeight: 6.4,
+        dragging: true,
+        activeTool: 'column'
+    });
+    assert.equal(guide.ready, false);
+    assert.notEqual(guide.id, 'ready');
+});
+
+test('saknade pålar ber om pålverktyget', () => {
+    const karr = PLOTS.find((item) => item.id === 'karrtomten');
+    const members = [
+        member(node(0, 0, 0), node(0, 6.4, 0)),
+        member(node(4, 0, 0), node(4, 6.4, 0)),
+        member(node(0, 0, 4), node(0, 6.4, 4)),
+        member(node(4, 0, 4), node(4, 6.4, 4)),
+        member(node(0, 6.4, 0), node(4, 6.4, 0)),
+        member(node(0, 6.4, 4), node(4, 6.4, 4)),
+        member(node(0, 6.4, 0), node(0, 6.4, 4)),
+        member(node(4, 6.4, 0), node(4, 6.4, 4))
+    ];
+    const guide = buildGuide({
+        developmentMode: true,
+        orderedMaterials: ['column_wood', 'wood'],
+        members,
+        targetHeight: 6.4,
+        plot: karr,
+        use: villa,
+        pileMaterial: 'pile_driven'
+    });
+    assert.equal(guide.ready, false);
+    assert.equal(guide.recommendTool, 'pile');
+    assert.match(guide.next, /Påle/);
+});
+
+test('kontor beställer inte trämaterial som saknas i projektet', () => {
+    const guide = buildGuide({
+        developmentMode: true,
+        orderedMaterials: [],
+        members: [],
+        targetHeight: 12.8,
+        columnMaterial: 'column_rc',
+        beamMaterial: 'steel',
+        columnLabel: 'Betongpelare',
+        beamLabel: 'Stål'
+    });
+    assert.equal(guide.recommendMaterial, 'column_rc');
+    assert.match(guide.next, /Betongpelare/);
+    assert.match(guide.next, /Stål/);
+    assert.doesNotMatch(guide.next, /trä/i);
 });
 
 test('pågående pelardrag säger hur draget ska göras', () => {

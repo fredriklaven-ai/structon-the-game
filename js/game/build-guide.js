@@ -16,6 +16,25 @@ function liveMembers(members) {
     return (members || []).filter((member) => member && !member.isBroken && member.nodeA && member.nodeB);
 }
 
+function materialOf(member) {
+    return member.material || {};
+}
+
+function isPile(member) {
+    const key = String(member.materialKey || '');
+    return !!(member.isPile || materialOf(member).isPile || key.startsWith('pile'));
+}
+
+function isFoundation(member) {
+    const mat = materialOf(member);
+    return !!(mat.isFoundation && !mat.isPile);
+}
+
+function isBrace(member) {
+    const mat = materialOf(member);
+    return !!(mat.isStrut || mat.isTensionOnly);
+}
+
 function riseOf(member) {
     return Math.abs((member.nodeB.y ?? 0) - (member.nodeA.y ?? 0));
 }
@@ -30,12 +49,32 @@ export function classifyFrame(members) {
     let columns = 0;
     let beams = 0;
     for (const member of liveMembers(members)) {
+        if (isPile(member) || isFoundation(member) || isBrace(member)) continue;
         const rise = riseOf(member);
         const run = runOf(member);
         if (rise >= 0.8 && rise >= run) columns += 1;
-        else if (run >= 0.8 && rise < 0.8) beams += 1;
+        else if (run >= 0.8 && run > rise) beams += 1;
     }
     return { columns, beams };
+}
+
+export function measureFrame(members, surfaceY = () => 0) {
+    let height = 0;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const member of liveMembers(members)) {
+        for (const node of [member.nodeA, member.nodeB]) {
+            const ground = Number(surfaceY(node.x)) || 0;
+            height = Math.max(height, (node.y ?? 0) - ground);
+            const z = node.z || 0;
+            minZ = Math.min(minZ, z);
+            maxZ = Math.max(maxZ, z);
+        }
+    }
+    return {
+        height: Math.max(0, height),
+        depth: minZ < maxZ ? maxZ - minZ : 0
+    };
 }
 
 function dragHint(tool) {
@@ -49,6 +88,50 @@ function missingMaterial(ordered, key) {
     return Array.isArray(ordered) && !ordered.includes(key);
 }
 
+function constraintAdvice(reason, input) {
+    const columnMaterial = input.columnMaterial || 'column_wood';
+    if (/pålning/i.test(reason)) {
+        return {
+            next: `${reason} Välj Påle och dra nedåt från marken.`,
+            recommendTool: 'pile',
+            recommendMaterial: input.pileMaterial || 'pile_driven'
+        };
+    }
+    if (/djup/i.test(reason)) {
+        return {
+            next: `${reason} Flytta byggplanet med ⟨ ⟩ och res pelare i djupled.`,
+            recommendTool: 'column',
+            recommendMaterial: columnMaterial
+        };
+    }
+    if (/högst/i.test(reason)) {
+        return {
+            next: `${reason} Välj Riv och ta bort de översta delarna.`,
+            recommendTool: 'delete',
+            recommendMaterial: null
+        };
+    }
+    if (/mellan pelare/i.test(reason)) {
+        return {
+            next: `${reason} Flytta isär pelarna så avståndet blir större.`,
+            recommendTool: 'column',
+            recommendMaterial: columnMaterial
+        };
+    }
+    if (/starkare stomme/i.test(reason)) {
+        return {
+            next: `${reason} Beställ och använd stål eller armerad betong.`,
+            recommendTool: 'column',
+            recommendMaterial: input.strongMaterial || 'column_steel'
+        };
+    }
+    return {
+        next: `${reason} Dra fler pelare uppåt och koppla dem med balkar.`,
+        recommendTool: 'column',
+        recommendMaterial: columnMaterial
+    };
+}
+
 /**
  * @param {object} input
  * @returns {{ step: number, total: number, id: string, title: string, next: string, how: string[], ready: boolean, recommendTool: string|null, recommendMaterial: string|null }}
@@ -56,12 +139,18 @@ function missingMaterial(ordered, key) {
 export function buildGuide(input = {}) {
     const members = input.members || [];
     const frame = classifyFrame(members);
-    const height = Number(input.buildingHeight) || 0;
+    const measured = measureFrame(members, input.surfaceY);
+    const height = members.length ? measured.height : (Number(input.buildingHeight) || 0);
+    const depth = members.length ? measured.depth : (Number(input.buildingDepth) || 0);
     const target = Number(input.targetHeight) || 0;
     const development = !!input.developmentMode;
     const ordered = input.orderedMaterials || [];
     const tool = input.activeTool || 'build';
     const dragging = !!input.dragging;
+    const columnMaterial = input.columnMaterial || 'column_wood';
+    const beamMaterial = input.beamMaterial || 'wood';
+    const columnLabel = input.columnLabel || 'pelare';
+    const beamLabel = input.beamLabel || 'balkar';
 
     let guide;
     if (development && ordered.length === 0) {
@@ -69,18 +158,18 @@ export function buildGuide(input = {}) {
             step: 1,
             id: 'order',
             title: 'Beställ material',
-            next: 'Tryck på ett material märkt Beställ innan du bygger. Börja med träpelare och trä.',
+            next: `Tryck på ett material märkt Beställ innan du bygger. Börja med ${columnLabel} och ${beamLabel}.`,
             recommendTool: null,
-            recommendMaterial: 'column_wood'
+            recommendMaterial: columnMaterial
         };
-    } else if (development && frame.columns === 0 && missingMaterial(ordered, input.columnMaterial || 'column_wood')) {
+    } else if (development && frame.columns === 0 && missingMaterial(ordered, columnMaterial)) {
         guide = {
             step: 1,
             id: 'order',
             title: 'Beställ pelare',
             next: 'Beställ pelarmaterialet i listen längst ned. Sedan kan du resa stommen.',
             recommendTool: null,
-            recommendMaterial: input.columnMaterial || 'column_wood'
+            recommendMaterial: columnMaterial
         };
     } else if (frame.columns === 0) {
         guide = {
@@ -89,37 +178,41 @@ export function buildGuide(input = {}) {
             title: 'Res en pelare',
             next: 'Välj Pelare. Tryck på en röd nod eller på marken, dra rakt upp och släpp. Då skapas noderna.',
             recommendTool: 'column',
-            recommendMaterial: input.columnMaterial || 'column_wood'
+            recommendMaterial: columnMaterial
         };
     } else if (frame.beams === 0) {
         guide = {
             step: 3,
             id: 'beam',
             title: 'Koppla en balk',
-            next: 'Välj Balk. Dra från en nod till en annan nod på samma höjd och släpp.',
+            next: 'Välj Balk. Dra från en nod till en annan nod och släpp. Balken får luta lite om marken lutar.',
             recommendTool: 'build',
-            recommendMaterial: input.beamMaterial || 'wood'
+            recommendMaterial: beamMaterial
         };
     } else {
         const constraint = development && input.plot && input.use
-            ? checkDevelopmentConstraints(input.plot, input.use, { buildingHeight: height, buildingDepth: input.buildingDepth }, members)
+            ? checkDevelopmentConstraints(input.plot, input.use, { buildingHeight: height, buildingDepth: depth }, members)
             : { ok: true, reasons: [] };
         const short = target > 0 && height + 0.05 < target;
         if (short || !constraint.ok) {
-            const reason = short
-                ? `Bygghöjden är ${height.toFixed(1)} m. Målet är ${target.toFixed(1)} m.`
-                : constraint.reasons[0];
-            const needsDepth = !short && /djup/i.test(reason || '');
-            guide = {
-                step: 4,
-                id: 'raise',
-                title: 'Res resten av stommen',
-                next: needsDepth
-                    ? `${reason} Flytta byggplanet med ⟨ ⟩ och res pelare i djupled.`
-                    : `${reason} Dra fler pelare uppåt och koppla dem med balkar.`,
-                recommendTool: short || needsDepth ? 'column' : 'build',
-                recommendMaterial: short || needsDepth ? (input.columnMaterial || 'column_wood') : (input.beamMaterial || 'wood')
-            };
+            if (short) {
+                guide = {
+                    step: 4,
+                    id: 'raise',
+                    title: 'Res resten av stommen',
+                    next: `Bygghöjden är ${height.toFixed(1)} m. Målet är ${target.toFixed(1)} m. Dra fler pelare uppåt och koppla dem med balkar.`,
+                    recommendTool: 'column',
+                    recommendMaterial: columnMaterial
+                };
+            } else {
+                const advice = constraintAdvice(constraint.reasons[0], { ...input, columnMaterial });
+                guide = {
+                    step: 4,
+                    id: 'raise',
+                    title: 'Åtgärda kravet',
+                    ...advice
+                };
+            }
         } else {
             guide = {
                 step: 5,
@@ -133,7 +226,17 @@ export function buildGuide(input = {}) {
     }
 
     if (dragging && guide.id !== 'order') {
-        guide = { ...guide, next: dragHint(tool) };
+        guide = { ...guide, next: dragHint(tool), ready: false };
+        if (guide.id === 'ready') {
+            guide = {
+                ...guide,
+                id: 'raise',
+                step: 4,
+                title: 'Släpp för att koppla',
+                recommendTool: tool === 'inspect' ? 'inspect' : tool,
+                recommendMaterial: null
+            };
+        }
     }
 
     return {

@@ -1321,8 +1321,13 @@ export class StructonGame {
             dragging: !!this.ui?.isInteracting,
             plot,
             use,
+            surfaceY: (x) => this.physics.terrain ? this.physics.terrain.surfaceY(x) : 0,
             columnMaterial: use?.materials?.find((key) => MATERIALS[key]?.isColumn) || 'column_wood',
-            beamMaterial: use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood'
+            beamMaterial: use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood',
+            columnLabel: MATERIALS[use?.materials?.find((key) => MATERIALS[key]?.isColumn) || 'column_wood']?.shortName || 'pelare',
+            beamLabel: MATERIALS[use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood']?.shortName || 'balkar',
+            pileMaterial: use?.materials?.find((key) => MATERIALS[key]?.isPile) || 'pile_driven',
+            strongMaterial: use?.materials?.find((key) => key === 'column_steel' || key === 'column_rc' || key === 'steel') || 'column_steel'
         });
 
         const signature = `${guide.id}|${guide.next}|${guide.recommendTool}|${guide.recommendMaterial}`;

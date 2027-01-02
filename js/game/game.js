@@ -63,6 +63,7 @@ import { gameEvents } from './events.js';
 import { PlotCard } from './plot-card.js';
 import { rentRuns, scaledFrameCost, toPerMonth } from './economy.js';
 import { estimateProject } from './estimate.js';
+import { interimGuide, interimResult, startInterimTest, stepInterimTest } from './interim-bracing.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -414,6 +415,7 @@ export class StructonGame {
                 return;
             }
             this.saveCompany();
+            if (!signed.already) this.events.emit('agreement_signed', { plotId: plot.id });
             this.showToast(signed.already ? 'Avtalet är redan tecknat.' : `Exploateringsavtal tecknat. ${signed.days} dagar räknas mot tidsfristen.`);
             if (this.company.active?.useId) this.beginPropertyProject(plot.id, this.company.active.useId);
             else this.showUsePicker(plot);
@@ -466,6 +468,7 @@ export class StructonGame {
             this.assignProjectTeam({ silent: true });
         }
         this.showToast(`Projektera huset och ge uppdraget till projekteringsgruppen. Tidsfrist ${chosen.plot.deadlineDays} dagar.`);
+        if (!alreadyChosen) this.events.emit('use_chosen', { plotId, useId });
     }
 
     clearDriveKeys() {
@@ -593,7 +596,9 @@ export class StructonGame {
     }
 
     setPlotMapOpen(open) {
+        const wasOpen = this.plotMapOpen;
         this.plotMapOpen = !!open && this.gameState === 'drive';
+        if (this.plotMapOpen && !wasOpen) this.events?.emit('map_opened');
         const panel = document.getElementById('plot-map');
         const button = document.getElementById('drive-map-btn');
         if (panel) panel.hidden = !this.plotMapOpen;
@@ -1050,6 +1055,7 @@ export class StructonGame {
         `;
 
         modal.style.display = 'flex';
+        this.emitProject('oath_opened');
 
         const sealBtn = document.getElementById('hammurabi-seal-btn');
         const pad = document.getElementById('hammurabi-stamp-pad');
@@ -1089,6 +1095,7 @@ export class StructonGame {
         if (modal) modal.style.display = 'none';
         this.isPaused = false;
         this.audio.playClick();
+        this.emitProject('oath_submitted');
         this.beginCladdingPhase();
     }
 
@@ -1100,6 +1107,12 @@ export class StructonGame {
         this.gameState = 'build';
         this.audio.playClick();
         this.showToast('Intyget avbröts — åter i byggläge.');
+        this.emitProject('oath_cancelled');
+    }
+
+    emitProject(type, payload = {}) {
+        const project = this.developmentMode ? this.currentLevel?.development : null;
+        if (project) this.events.emit(type, { ...project, ...payload });
     }
 
     beginCladdingPhase() {
@@ -1159,6 +1172,8 @@ export class StructonGame {
         // Grundlägg bärande basnoder på fast mark innan lasterna påförs, så att
         // en byggnad som står på fast jord/berg inte glider eller välter i väg.
         this.physics.foundGroundContactNodes();
+        const project = this.developmentMode ? this.currentLevel.development : null;
+        this.interimTest = project ? startInterimTest(this.physics, plotById(project.plotId), useById(project.useId)) : null;
         this.facadeProgress = 1;
         this.gameState = 'test';
         this.testTimer = 0;
@@ -1174,6 +1189,7 @@ export class StructonGame {
         this.audio.updateWind(scenario.wind);
         this.audio.updateEarthquake(scenario.earthquake);
         this.showToast(`Lasterna påförs: ${scenario.name}!`);
+        this.emitProject('load_test_started');
     }
 
     /** Mjuka upp tilt under lastfas (0 = 2D, 1 = full 2.5D). */
@@ -1222,6 +1238,7 @@ export class StructonGame {
 
     stopTest(returnToBuild = true) {
         if (this.showPendingReport()) return;
+        this.interimTest = null;
         this.environment.reset();
         this.audio.updateWind(0);
         this.audio.updateEarthquake(0);
@@ -1268,7 +1285,8 @@ export class StructonGame {
         const testHud = document.getElementById('test-hud');
         if (testHud) testHud.style.display = 'none';
 
-        const stats = this.physics.stats;
+        const stats = this.interimTest ? interimResult(this.physics) : this.physics.stats;
+        this.interimTest = null;
         const lvl = this.currentLevel;
         if (this.developmentMode && plotById(this.company.active?.plotId) && useById(this.company.active?.useId)) {
             this.finishDevelopment(stats);
@@ -1317,6 +1335,8 @@ export class StructonGame {
         } else {
             this.audio.playAlarm();
         }
+        this.events.emit('project_settled', { plotId: settlement.plotId, useId: settlement.useId, result: settlement.result });
+        this.saveCompany();
         this.showPendingReport();
     }
 
@@ -1343,6 +1363,7 @@ export class StructonGame {
     closeReport(id, action) {
         const settlement = resolveSettlement(this.company, id, action);
         if (!settlement) return;
+        this.events.emit('report_closed', { plotId: settlement.plotId, useId: settlement.useId, ok: settlement.result.ok, action });
         const modal = document.getElementById('report-modal');
         if (modal) modal.style.display = 'none';
         if (action === 'retry') {
@@ -1444,7 +1465,8 @@ export class StructonGame {
                     this.physics.calculateStats();
                     this.updateCladding(dt);
                 } else if (physicsRunsInState(this.gameState, this.sandboxLive, this.ui?.isInteracting)) {
-                    this.physics.step(dt, this.environment);
+                    if (this.interimTest && this.gameState === 'test') stepInterimTest(this.interimTest, this.physics, this.testTimer + dt);
+                    else this.physics.step(dt, this.environment);
                     this.environment.update(dt);
 
                     if (this.gameState === 'test') {
@@ -1548,7 +1570,7 @@ export class StructonGame {
 
         const plot = this.developmentMode ? plotById(this.company.active?.plotId) : null;
         const use = this.developmentMode ? useById(this.company.active?.useId) : null;
-        const guide = buildGuide({
+        const guideInput = {
             developmentMode: this.developmentMode,
             orderedMaterials: this.company.active?.orderedMaterials || [],
             members: this.physics.members,
@@ -1575,7 +1597,8 @@ export class StructonGame {
                 : (this.currentLevel?.starThresholds?.maxStressAllowed ?? 0.95),
             design: this.company.active?.design || null,
             designed: !!this.company.active?.designed
-        });
+        };
+        const guide = interimGuide(buildGuide(guideInput), guideInput);
         this.renderProjektering();
         syncProjectControls(document.getElementById('projektering'), {
             plot,
@@ -1720,6 +1743,7 @@ export class StructonGame {
             this.showToast(result.reason);
             return;
         }
+        const before = { ...this.ensureDesign() };
         this.company.active.design = result.design;
         this.company.active.designed = false;
         this.company.active.intentSummary = result.summary;
@@ -1729,6 +1753,9 @@ export class StructonGame {
         this.saveCompany();
         this.updateHUD();
         this.showToast(result.notes[0] || 'Projekteringsgruppen har föreslagit en stomme. Styr komponenterna innan huset reses.');
+        for (const [field, equals] of Object.entries(result.design)) {
+            if (before[field] !== equals) this.emitProject('design_changed', { field, equals });
+        }
     }
 
     updateDesignField(key, value) {
@@ -1744,6 +1771,7 @@ export class StructonGame {
         if (panel) panel.dataset.signature = '';
         this.saveCompany();
         this.updateHUD();
+        this.emitProject('design_changed', { field: key, equals: design[key] });
     }
 
     assignProjectTeam({ silent = false } = {}) {
@@ -1777,6 +1805,7 @@ export class StructonGame {
         this.saveCompany();
         this.updateHUD();
         if (!silent) this.showToast('Projekteringsgruppen har rest huset efter dina komponentval.');
+        this.emitProject('frame_erected');
     }
 
     focusDesignedHouse() {

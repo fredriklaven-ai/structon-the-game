@@ -35,8 +35,8 @@ function beamTexture() {
     const ctx = canvas.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, 128);
     gradient.addColorStop(0, 'rgba(255,255,255,0)');
-    gradient.addColorStop(0.5, 'rgba(255,255,255,0.55)');
-    gradient.addColorStop(1, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.6, 'rgba(255,255,255,0.35)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0.8)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 4, 128);
     const texture = new THREE.CanvasTexture(canvas);
@@ -78,10 +78,11 @@ export class RouteView {
 
         this.beacon = new THREE.Group();
         const beam = new THREE.Mesh(
-            new THREE.CylinderGeometry(2.4, 3, 90, 24, 1, true),
-            glowMaterial({ map: beamTexture(), opacity: 0.75, fog: false })
+            new THREE.CylinderGeometry(1.4, 1.8, 90, 24, 1, true),
+            glowMaterial({ map: beamTexture(), opacity: 0.6, fog: false, side: THREE.FrontSide })
         );
         beam.position.y = 45;
+        this.beam = beam;
         this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), glowMaterial({ color: '#7dd3fc', opacity: 1, fog: false }));
         const outline = new THREE.LineSegments(
             new THREE.EdgesGeometry(this.marker.geometry),
@@ -147,7 +148,7 @@ export class RouteView {
 
         // Pilarna ligger fast på gatan, räknade från målet.
         let count = 0;
-        const first = Math.floor((route.length - along - 3) / SPACING);
+        const first = Math.floor((route.length - along - 4.5) / SPACING);
         for (let k = first; k >= 0 && count < MAX_ARROWS; k--) {
             const s = route.length - k * SPACING;
             if (s - along > VISIBLE_AHEAD) break;
@@ -166,9 +167,10 @@ export class RouteView {
         // Markören växer med avståndet så att den syns över taken.
         const here = pointAlong(route, along);
         const far = Math.hypot(here.x - this.beacon.position.x, here.z - this.beacon.position.z);
-        const size = Math.max(0.7, Math.min(1.8, far / 70));
+        const size = Math.max(0.6, Math.min(1.8, far / 80));
         this.marker.scale.set(size, size * 1.4, size);
-        this.marker.position.y = 14 + size * 6 + Math.sin(time * 2) * 0.8;
+        this.marker.position.y = Math.max(8, Math.min(24, far * 0.2)) + Math.sin(time * 2) * 0.6;
+        this.beam.material.opacity = 0.25 + 0.4 * Math.max(0, Math.min(1, (far - 20) / 60));
         this.marker.rotation.y = time * 1.2;
     }
 }

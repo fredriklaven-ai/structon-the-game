@@ -823,7 +823,7 @@ body.drive-mode #btn-clear {
 
 .plot-map canvas {
     width: 100%;
-    height: 248px;
+    height: clamp(170px, calc(100dvh - 520px), 248px);
     flex: 0 0 auto;
     border-radius: 8px;
     background: #24586c;
@@ -832,6 +832,12 @@ body.drive-mode #btn-clear {
 
 .plot-map {
     max-height: calc(100dvh - 78px - var(--drive-hud-space, 150px));
+}
+
+.plot-map-head .btn {
+    height: 32px;
+    padding: 0 14px;
+    font-size: 12px;
 }
 
 .plot-map-hint {
@@ -844,7 +850,7 @@ body.drive-mode #btn-clear {
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
     flex: 0 0 auto;
     font-size: 12px;
 }
@@ -854,8 +860,8 @@ body.drive-mode #btn-clear {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 24px;
-    padding: 2px 8px;
+    min-height: 22px;
+    padding: 1px 8px;
     font: inherit;
     color: var(--text-primary);
     text-align: left;

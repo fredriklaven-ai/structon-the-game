@@ -31,7 +31,9 @@ import {
     plotSite,
     stepCar
 } from './city.js';
-import { drawPlotMap, plotMapEntries } from './plot-map.js';
+import { drawPlotMap, plotAtMapPoint, plotMapEntries, shortPrice } from './plot-map.js';
+import { formatDistance, hasArrived, maneuverIcon, startNavigation, updateNavigation } from './navigation.js';
+import { RouteView } from './route-view.js';
 import {
     PLOTS,
     createCompany,
@@ -85,6 +87,8 @@ export class StructonGame {
         this.driveKeys = { forward: false, back: false, left: false, right: false, brake: false };
         this.nearbyPlotId = null;
         this.plotMapOpen = false;
+        this.navigation = null;
+        this.routeView = this.cityView ? new RouteView(this.cityView.scene) : null;
         this.sandboxLive = false;
         this.rentSaveTimer = 0;
 
@@ -271,6 +275,13 @@ export class StructonGame {
             const affordable = this.company.cash >= plot.price + agreementDue && !done && !owned;
             const enabled = !!done || canContinue || affordable;
             const rent = done ? Math.round(done.rentPerSecond || 0) : 0;
+            const buyBtn = `
+                    <button class="btn btn-sm ${enabled && !done ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled && !done ? '' : 'disabled'}>
+                        ${done ? 'Uthyrd' : owned ? (busyElsewhere ? 'Väntar' : 'Fortsätt') : 'Köp tomt'}
+                    </button>`;
+            const routeBtn = hasArrived(this.company.car, plot.id)
+                ? ''
+                : `<button class="btn btn-sm btn-secondary" data-route="${plot.id}" aria-label="Visa vägen till ${plot.name}">Visa väg</button>`;
             return `
                 <article class="plot-card ${enabled ? '' : 'locked'}">
                     <h3>${plot.name}</h3>
@@ -279,9 +290,7 @@ export class StructonGame {
                     <p>Grund: ${plot.foundation} · Tid: ${plot.deadlineDays} dagar · Bygglov: ${plot.maxFloors} våningar</p>
                     <p>Olycksrisk: ${Math.round(plot.accidentRisk * 100)}% ${plot.accidentKind}</p>
                     <p class="plot-problems">${done ? `Din fastighet · hyra ${rent.toLocaleString('sv-SE')} kr/s` : plot.problems.join(' · ')}</p>
-                    <button class="btn btn-sm ${enabled && !done ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled && !done ? '' : 'disabled'}>
-                        ${done ? 'Uthyrd' : owned ? (busyElsewhere ? 'Väntar' : 'Fortsätt') : 'Köp tomt'}
-                    </button>
+                    <div class="plot-actions">${buyBtn}${routeBtn}</div>
                 </article>
             `;
         }).join('');
@@ -304,6 +313,12 @@ export class StructonGame {
         modal.style.display = 'flex';
         modal.querySelectorAll('[data-buy]').forEach((btn) => {
             btn.addEventListener('click', () => this.buyAndChooseUse(btn.dataset.buy));
+        });
+        modal.querySelectorAll('[data-route]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this.enterCity();
+                this.navigateTo(btn.dataset.route);
+            });
         });
         document.getElementById('market-resume-btn')?.addEventListener('click', () => {
             modal.style.display = 'none';
@@ -487,6 +502,7 @@ export class StructonGame {
         if (!this.company.car) this.company.car = createCar();
         this.setDriveChrome(true);
         this.cityView?.syncPlots(this.company.completed);
+        this.updateNavigation();
         this.updateDriveHud();
         this.saveCompany();
         this.showToast('Kör mot tomten som står i rutan. WASD eller pilarna styr bilen.');
@@ -508,7 +524,75 @@ export class StructonGame {
         if (driveHud) driveHud.style.display = driving ? 'flex' : 'none';
         if (buildControls) buildControls.style.display = driving ? 'none' : 'flex';
         document.body.classList.toggle('drive-mode', driving);
-        if (!driving) this.setPlotMapOpen(false);
+        if (!driving) {
+            this.setPlotMapOpen(false);
+            this.renderRouteGuide();
+        }
+    }
+
+    /** Startar vägvisning till en tomt. Samma tomt igen avslutar den. */
+    navigateTo(plotId, { toggle = false } = {}) {
+        const plot = plotById(plotId);
+        if (!plot || this.gameState !== 'drive') return;
+        if (toggle && this.navigation?.plotId === plotId) {
+            this.stopNavigation();
+            return;
+        }
+        if (hasArrived(this.company.car, plotId)) {
+            this.navigation = null;
+            this.showToast(`Du är redan vid ${plot.name}.`);
+        } else {
+            this.navigation = startNavigation(this.company.car, plotId);
+            // Vägvisningsrutan bekräftar valet, så ingen extra notis behövs.
+            if (this.navigation) {
+                document.getElementById('toast')?.classList.remove('show');
+                // På smala skärmar täcker kartan vägen och vägvisningen.
+                if (window.matchMedia?.('(max-width: 640px) and (min-height: 421px)').matches) this.setPlotMapOpen(false);
+            } else this.showToast(`Hittade ingen väg till ${plot.name}.`);
+        }
+        this.updateDriveHud();
+    }
+
+    stopNavigation() {
+        if (!this.navigation) return;
+        this.navigation = null;
+        this.showToast('Vägvisningen är avslutad.');
+        this.updateDriveHud();
+    }
+
+    updateNavigation() {
+        if (!this.navigation) return;
+        this.navigation = updateNavigation(this.navigation, this.company.car);
+        if (!this.navigation.arrived) return;
+        const plot = plotById(this.navigation.plotId);
+        this.navigation = null;
+        this.nearbyPlotId = plot.id;
+        this.showToast(this.completedPlot(plot.id)
+            ? `Du är framme vid ${plot.name}.`
+            : `Du är framme vid ${plot.name}. Öppna tomten för att fortsätta.`);
+    }
+
+    syncRouteView() {
+        this.routeView?.sync(this.navigation);
+    }
+
+    renderRouteGuide() {
+        const panel = document.getElementById('route-guide');
+        if (!panel) return;
+        const nav = this.gameState === 'drive' ? this.navigation : null;
+        panel.hidden = !nav;
+        document.body.classList.toggle('route-active', !!nav);
+        if (!nav) return;
+        const icon = document.getElementById('route-guide-icon');
+        if (icon && icon.dataset.kind !== nav.maneuver.kind) {
+            icon.dataset.kind = nav.maneuver.kind;
+            icon.innerHTML = maneuverIcon(nav.maneuver.kind);
+        }
+        const step = document.getElementById('route-guide-step');
+        if (step && step.textContent !== nav.maneuver.text) step.textContent = nav.maneuver.text;
+        const goal = document.getElementById('route-guide-goal');
+        const goalText = `${plotById(nav.plotId)?.name || nav.plotId} · ${formatDistance(nav.remaining)} kvar`;
+        if (goal && goal.textContent !== goalText) goal.textContent = goalText;
     }
 
     setPlotMapOpen(open) {
@@ -546,12 +630,26 @@ export class StructonGame {
 
     renderPlotMap() {
         if (!this.plotMapOpen) return;
-        drawPlotMap(document.getElementById('plot-map-canvas'), this.company);
+        drawPlotMap(document.getElementById('plot-map-canvas'), this.company, this.navigation);
         const legend = document.getElementById('plot-map-legend');
         if (!legend) return;
-        legend.innerHTML = plotMapEntries(this.company).map((entry) => (
-            `<li><span>${entry.name}</span><span class="${entry.status}">${entry.label}</span></li>`
-        )).join('');
+        const entries = plotMapEntries(this.company);
+        const target = this.navigation?.plotId || '';
+        // Bygg bara om listan när något ändras, annars tappas klick mellan bildrutorna.
+        const signature = `${target}|${entries.map((e) => `${e.id}:${e.status}:${e.cost}:${e.affordable}`).join(',')}`;
+        if (legend.dataset.signature === signature) return;
+        legend.dataset.signature = signature;
+        const focused = legend.contains(document.activeElement) ? document.activeElement.dataset.route : null;
+        legend.innerHTML = entries.map((entry) => {
+            const active = entry.id === target;
+            const price = entry.status === 'ledig'
+                ? `<span class="plot-map-price ${entry.affordable ? '' : 'short'}" title="${entry.affordable ? 'Pris inklusive avtal' : 'Kassan räcker inte'}">${shortPrice(entry.cost)}</span>`
+                : '';
+            const action = active ? `Avsluta vägvisning till ${entry.name}` : `Visa vägen till ${entry.name}`;
+            return `<li><button type="button" data-route="${entry.id}" aria-pressed="${active}" title="${action}">`
+                + `<span class="plot-map-name">${entry.name}</span>${price}<span class="${entry.status}">${entry.label}</span></button></li>`;
+        }).join('');
+        if (focused) legend.querySelector(`[data-route="${focused}"]`)?.focus();
     }
 
     updateDrive(dt) {
@@ -559,6 +657,7 @@ export class StructonGame {
         this.company.car = stepCar(this.company.car || createCar(), driveInputFromKeys(this.driveKeys), dt);
         const near = nearestPlot(this.company.car.x, this.company.car.z);
         this.nearbyPlotId = near?.id || null;
+        this.updateNavigation();
         collectRent(this.company, dt);
         this.rentSaveTimer += dt;
         if (this.rentSaveTimer >= 4) {
@@ -592,6 +691,8 @@ export class StructonGame {
                 placeEl.innerText = `${plot.name} · ${ready} ${noun}`;
             } else if (plot) {
                 placeEl.innerText = `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`;
+            } else if (this.navigation) {
+                placeEl.innerText = landmark ? landmark.name : 'Följ vägvisningen';
             } else if (guide) {
                 const guided = plotById(guide.id);
                 const guidedDone = this.completedPlot(guide.id);
@@ -618,6 +719,7 @@ export class StructonGame {
         if (levelNameEl) levelNameEl.innerText = 'Staden';
         const budgetEl = document.getElementById('hud-budget');
         if (budgetEl) budgetEl.innerText = `${this.company.cash.toLocaleString('sv-SE')} kr`;
+        this.renderRouteGuide();
         this.renderPlotMap();
         this.syncDriveOverlaySpace();
     }
@@ -1740,6 +1842,23 @@ export class StructonGame {
         document.getElementById('drive-plot-btn')?.addEventListener('click', () => this.openNearbyPlot());
         document.getElementById('drive-map-btn')?.addEventListener('click', () => this.togglePlotMap());
         document.getElementById('plot-map-close')?.addEventListener('click', () => this.setPlotMapOpen(false));
+        // Släpp fokus efter musklick så att Enter och mellanslag styr bilen igen.
+        const releaseFocus = (e, el) => { if (e.detail > 0) el.blur(); };
+        document.getElementById('route-guide-stop')?.addEventListener('click', (e) => {
+            releaseFocus(e, e.currentTarget);
+            this.stopNavigation();
+        });
+        document.getElementById('plot-map-legend')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-route]');
+            if (!btn) return;
+            releaseFocus(e, btn);
+            this.navigateTo(btn.dataset.route, { toggle: true });
+        });
+        document.getElementById('plot-map-canvas')?.addEventListener('click', (e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const plotId = plotAtMapPoint(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+            if (plotId) this.navigateTo(plotId, { toggle: true });
+        });
         window.addEventListener('resize', () => this.syncDriveOverlaySpace());
         document.querySelectorAll('[data-drive]').forEach((btn) => {
             const set = (down) => this.ui.setDriveKey(

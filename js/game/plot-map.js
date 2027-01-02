@@ -5,7 +5,8 @@
  */
 
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
-import { plotById } from './development.js';
+import { canBuyPlot, hasAgreement, needsAgreement, plotById } from './development.js';
+import { remainingPoints } from './navigation.js';
 
 export function plotStatus(company, plotId) {
     if ((company?.completed || []).some((item) => item.plotId === plotId)) return 'klar';
@@ -55,6 +56,10 @@ export function plotMapEntries(company) {
     return Object.entries(CITY_PLOTS).map(([id, site]) => {
         const plot = plotById(id);
         const status = plotStatus(company, id);
+        const agreement = needsAgreement(plot) && !hasAgreement(company, id) ? (plot.agreement?.cost || 0) : 0;
+        const cost = status === 'ledig' && plot ? plot.price + agreement : 0;
+        const affordable = status !== 'ledig' || !Number.isFinite(company?.cash)
+            || canBuyPlot({ completed: [], ownedPlotIds: [], ...company }, plot).ok;
         return {
             id,
             name: plot?.name || id,
@@ -62,9 +67,33 @@ export function plotMapEntries(company) {
             x: site.x,
             z: site.z,
             status,
-            label: plotStatusLabel(status)
+            label: plotStatusLabel(status),
+            cost,
+            affordable
         };
     });
+}
+
+/** Kort pris för kartans lista, till exempel 460 tkr eller 1,28 mkr. */
+export function shortPrice(amount) {
+    if (amount >= 1000000) return `${(amount / 1000000).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} mkr`;
+    return `${Math.round(amount / 1000)} tkr`;
+}
+
+/** Tomten närmast en punkt på kartan, eller null om klicket missar. */
+export function plotAtMapPoint(px, py, width, height, radius = 16) {
+    const bounds = mapBounds();
+    let best = null;
+    let bestDist = radius;
+    for (const [id, site] of Object.entries(CITY_PLOTS)) {
+        const p = projectToMap(site.x, site.z, width, height, bounds);
+        const d = Math.hypot(p.x - px, p.y - py);
+        if (d <= bestDist) {
+            best = id;
+            bestDist = d;
+        }
+    }
+    return best;
 }
 
 const STATUS_COLOR = {
@@ -94,7 +123,38 @@ function drawLabel(ctx, text, x, y, width, height) {
     ctx.fillText(text, left, top);
 }
 
-export function drawPlotMap(canvas, company) {
+const ROUTE_COLOR = '#38bdf8';
+
+function drawRoute(ctx, nav, width, height, bounds) {
+    const points = remainingPoints(nav.route, nav.along).map((p) => projectToMap(p.x, p.z, width, height, bounds));
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = '#082f49';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = ROUTE_COLOR;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    const site = CITY_PLOTS[nav.plotId];
+    if (site) {
+        const goal = projectToMap(site.x, site.z, width, height, bounds);
+        ctx.beginPath();
+        ctx.arc(goal.x, goal.y, 10, 0, Math.PI * 2);
+        ctx.strokeStyle = '#082f49';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = ROUTE_COLOR;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+export function drawPlotMap(canvas, company, nav = null) {
     if (!canvas) return;
     const width = canvas.clientWidth || 280;
     const height = canvas.clientHeight || 220;
@@ -138,6 +198,8 @@ export function drawPlotMap(canvas, company) {
         ctx.fillStyle = '#d8c7a6';
         ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
     }
+
+    if (nav?.route) drawRoute(ctx, nav, width, height, bounds);
 
     for (const entry of plotMapEntries(company)) {
         const p = projectToMap(entry.x, entry.z, width, height, bounds);

@@ -222,14 +222,24 @@
             </div>
         </div>
 
+        <section class="route-guide" id="route-guide" aria-label="Vägvisning" hidden>
+            <svg class="route-guide-icon" id="route-guide-icon" viewBox="0 0 48 48" aria-hidden="true"></svg>
+            <div class="route-guide-text">
+                <strong id="route-guide-step"></strong>
+                <span id="route-guide-goal"></span>
+            </div>
+            <button class="icon-btn" id="route-guide-stop" type="button" title="Avsluta vägvisningen" aria-label="Avsluta vägvisningen">✕</button>
+        </section>
+
         <aside class="plot-map" id="plot-map" hidden>
             <div class="plot-map-head">
                 <strong>Tomtkarta</strong>
                 <button class="btn btn-secondary" id="plot-map-close" type="button">Stäng</button>
             </div>
             <canvas id="plot-map-canvas" width="300" height="248" aria-label="Karta över alla tomter"></canvas>
+            <p class="plot-map-hint">Välj en tomt så visas vägen dit.</p>
             <ul class="plot-map-legend" id="plot-map-legend"></ul>
-            <p class="plot-map-note">Vit pil är bilen. Guld är ledig, blå är köpt, grön är klar. Norr är uppåt.</p>
+            <p class="plot-map-note">Vit pil är bilen. Guld är ledig, blå är köpt, grön är klar. Rött pris: kassan räcker inte. Norr är uppåt.</p>
         </aside>
 
         <!-- TOAST NOTIS -->

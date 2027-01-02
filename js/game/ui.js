@@ -6,6 +6,7 @@
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
+import { remainingPoints } from './navigation.js';
 import { historyMemberRecords, historyNodeRecord, nodeLockedForDelete } from './sandbox.js';
 
 export class UIManager {
@@ -183,6 +184,8 @@ export class UIManager {
         window.addEventListener('keydown', (e) => {
             if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
             if (this.game.gameState === 'drive') {
+                // Enter på en vägvisningsknapp trycker på knappen.
+                if (e.key === 'Enter' && e.target?.closest?.('[data-route], #route-guide-stop')) return;
                 if (this.setDriveKey(e.key, true)) e.preventDefault();
                 if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
                     e.preventDefault();
@@ -914,7 +917,7 @@ export class UIManager {
         const scale = Math.min(width, height) / 90;
         const toScreen = (x, z) => ({
             x: width / 2 + (x - car.x) * scale,
-            y: height / 2 + (z - car.z) * scale
+            y: height / 2 - (z - car.z) * scale
         });
         ctx.fillStyle = '#6d7f58';
         for (const land of LANDMASSES) {
@@ -942,6 +945,19 @@ export class UIManager {
             const h = done ? 22 * scale : 16 * scale;
             ctx.fillRect(p.x - 10 * scale, p.y - h / 2, 20 * scale, h);
         }
+        const nav = this.game.navigation;
+        if (nav?.route) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = Math.max(4, 2.5 * scale);
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            remainingPoints(nav.route, nav.along).forEach((point, i) => {
+                const p = toScreen(point.x, point.z);
+                if (i) ctx.lineTo(p.x, p.y);
+                else ctx.moveTo(p.x, p.y);
+            });
+            ctx.stroke();
+        }
         for (const landmark of LANDMARKS) {
             if (landmark.id === 'vasagatan' || landmark.id === 'gamla-stan') continue;
             const p = toScreen(landmark.x, landmark.z);
@@ -952,12 +968,12 @@ export class UIManager {
         }
         ctx.save();
         ctx.translate(width / 2, height / 2);
-        // Canvas vrider medurs. Ökad kurs svänger bilen moturs på den här kartan.
-        ctx.rotate(-(car.heading || 0));
+        // Norr uppåt som på tomtkartan. Ökad kurs svänger bilen medurs.
+        ctx.rotate(car.heading || 0);
         ctx.fillStyle = '#1f4f78';
         ctx.fillRect(-0.9 * scale, -2.1 * scale, 1.8 * scale, 4.2 * scale);
         ctx.fillStyle = '#9eb6c8';
-        ctx.fillRect(-0.7 * scale, 0.4 * scale, 1.4 * scale, 1.1 * scale);
+        ctx.fillRect(-0.7 * scale, -1.5 * scale, 1.4 * scale, 1.1 * scale);
         ctx.restore();
     }
 
@@ -965,7 +981,12 @@ export class UIManager {
     // RENDERINGSLOOP
     // ==========================================
     render() {
-        if (this.game.gameState === 'drive' && this.game.cityView && this.view3d) {
+        const cityIn3d = this.game.gameState === 'drive' && !!this.game.cityView && !!this.view3d;
+        // Staden har öster i +X och norr i +Z. Three.js visar det spegelvänt,
+        // så bilden vänds för att höger i styrningen ska vara höger på skärmen.
+        this.canvas.classList?.toggle('city-mirrored', cityIn3d);
+        if (cityIn3d) {
+            this.game.syncRouteView?.();
             this.game.cityView.render(
                 this.game.company.car,
                 this.view3d.displayWidth || this.canvas.clientWidth,

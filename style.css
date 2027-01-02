@@ -65,6 +65,10 @@ body, html {
     touch-action: none;
 }
 
+#game-canvas.city-mirrored {
+    transform: scaleX(-1);
+}
+
 /* =========================================================
    TOP HUD BAR
    ========================================================= */
@@ -820,25 +824,159 @@ body.drive-mode #btn-clear {
 .plot-map canvas {
     width: 100%;
     height: 248px;
+    flex: 0 0 auto;
     border-radius: 8px;
     background: #24586c;
+    cursor: pointer;
+}
+
+.plot-map {
+    max-height: calc(100dvh - 78px - var(--drive-hud-space, 150px));
+}
+
+.plot-map-hint {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cyan-accent);
 }
 
 .plot-map-legend {
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     flex: 0 0 auto;
-    max-height: 148px;
-    overflow: auto;
     font-size: 12px;
 }
 
-.plot-map-legend li {
+.plot-map-legend button {
+    width: 100%;
     display: flex;
-    justify-content: space-between;
+    align-items: center;
     gap: 8px;
+    min-height: 24px;
+    padding: 2px 8px;
+    font: inherit;
+    color: var(--text-primary);
+    text-align: left;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.plot-map-legend button:hover,
+.plot-map-legend button:focus-visible {
+    border-color: var(--border-glow);
+    background: rgba(56, 189, 248, 0.12);
+}
+
+.plot-map-legend button[aria-pressed="true"] {
+    border-color: var(--cyan-accent);
+    background: rgba(56, 189, 248, 0.24);
+    font-weight: 700;
+}
+
+.plot-map-name {
+    flex: 1;
+}
+
+.plot-map-price {
+    color: var(--text-secondary);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.plot-map-price.short {
+    color: #f87171;
+}
+
+.plot-map-legend button > span:last-child {
+    min-width: 34px;
+    text-align: right;
+}
+
+.route-guide {
+    position: absolute;
+    top: calc(var(--hud-bottom) + 4px);
+    left: 16px;
+    z-index: 56;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 350px;
+    max-width: calc(100vw - 32px);
+    padding: 10px;
+    background: rgba(8, 47, 73, 0.92);
+    border: 1px solid var(--cyan-accent);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.route-guide[hidden] {
+    display: none;
+}
+
+body.plot-map-open .route-guide {
+    max-width: calc(100vw - 364px);
+}
+
+.route-guide-icon {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--cyan-accent);
+    fill: none;
+    stroke: #082f49;
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.route-guide-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.route-guide-text strong {
+    font-size: 17px;
+    line-height: 1.2;
+}
+
+.route-guide-text span {
+    font-size: 13px;
+    color: #bae6fd;
+}
+
+.route-guide .icon-btn {
+    flex: 0 0 auto;
+}
+
+body.route-active .toast {
+    top: calc(var(--hud-bottom) + 86px);
+}
+
+.plot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.plot-actions .btn {
+    flex: 1 1 auto;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.market-panel > .btn {
+    flex-shrink: 0;
 }
 
 .plot-map-legend .ledig { color: #e0b15a; }
@@ -1428,6 +1566,21 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 @media (max-width: 640px) and (min-height: 421px) {
+    .route-guide {
+        left: 16px;
+        right: 16px;
+        width: auto;
+    }
+    /* Kartan visar rutten, så rutan lämnar plats medan kartan är öppen. */
+    body.plot-map-open .route-guide {
+        display: none;
+    }
+    .plot-map canvas {
+        height: min(248px, 30dvh);
+    }
+    .plot-map-legend button {
+        min-height: 30px;
+    }
     body.plot-map-open .plot-map {
         max-height: calc(100dvh - 78px - var(--drive-hud-space, 180px) - var(--drive-toast-space, 0px));
     }
@@ -1550,9 +1703,34 @@ input[type="range"]::-webkit-slider-thumb {
     .plot-map canvas {
         height: 118px;
     }
-    .plot-map-legend {
-        max-height: none;
-        overflow: visible;
+    .route-guide,
+    body.plot-map-open .route-guide {
+        max-width: none;
+    }
+    .route-guide {
+        top: 48px;
+        left: auto;
+        right: 10px;
+        width: min(260px, calc(100vw - 330px));
+        min-width: 190px;
+        gap: 8px;
+        padding: 6px;
+    }
+    .route-guide-icon {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
+        padding: 4px;
+    }
+    .route-guide-text strong { font-size: 14px; }
+    .route-guide-text span { font-size: 11px; }
+    body.route-active .toast {
+        top: 112px;
+        left: auto;
+        right: 10px;
+        max-width: min(260px, calc(100vw - 330px));
+        white-space: normal;
+        transform: none;
     }
     .plot-map-note {
         font-size: 10px;

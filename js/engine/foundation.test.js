@@ -132,3 +132,44 @@ test('påle till berg håller grundnoden vid skred', () => {
     assert.equal(head.initialBedrockPinned, false);
     assert.equal(head.pileHeadHeld, false);
 });
+
+test('bruten påle släpper grundnoden', () => {
+    const physics = new PhysicsEngine();
+    const terrain = new TerrainEngine({
+        seed: 91, leftX: -12, rightX: 12, surfaceY: 0, bedrockY: -5.4,
+        surfaceAmp: 0.2, bedrockAmp: 0.2, soilType: 'soft_clay'
+    });
+    physics.terrain = terrain;
+    const head = physics.addNode(0, terrain.surfaceY(0), false, 'soft_clay', 0);
+    const tip = physics.addNode(0, terrain.bedrockY(0) - 0.4, false, 'bedrock', 0);
+    const pile = physics.addMember(head, tip, 'pile_driven');
+    assert.equal(head.fixed, true);
+    physics.breakMember(pile);
+    assert.equal(head.fixed, false);
+    assert.equal(head.isBedrockPinned, false);
+    assert.equal(head.initialBedrockPinned, false);
+    physics.resetToBlueprint();
+    assert.equal(head.fixed, true);
+    assert.equal(head.isBedrockPinned, true);
+});
+
+test('påle mellan två hållna grundnoder räknas inte som bergstöd', () => {
+    const physics = new PhysicsEngine();
+    const terrain = new TerrainEngine({
+        seed: 91, leftX: -12, rightX: 12, surfaceY: 0, bedrockY: -5.4,
+        surfaceAmp: 0.2, bedrockAmp: 0.2, soilType: 'soft_clay'
+    });
+    physics.terrain = terrain;
+    const headA = physics.addNode(0, terrain.surfaceY(0), false, 'soft_clay', 0);
+    const tipA = physics.addNode(0, terrain.bedrockY(0) - 0.4, false, 'bedrock', 0);
+    const headB = physics.addNode(4, terrain.surfaceY(4), false, 'soft_clay', 0);
+    const tipB = physics.addNode(4, terrain.bedrockY(4) - 0.4, false, 'bedrock', 0);
+    const pileA = physics.addMember(headA, tipA, 'pile_driven');
+    physics.addMember(headB, tipB, 'pile_driven');
+    physics.addMember(headA, headB, 'pile_driven');
+    assert.equal(headA.pileHeadHeld, true);
+    physics.removeMember(pileA);
+    assert.equal(headA.fixed, false);
+    assert.equal(headA.isBedrockPinned, false);
+    assert.equal(headB.fixed, true);
+});

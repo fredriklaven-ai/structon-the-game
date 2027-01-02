@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildGuide, classifyFrame } from './build-guide.js';
 import { PLOTS, USES } from './development.js';
+import { SANDBOX_LEVEL } from './levels.js';
 
 function node(x, y, z = 0) {
     return { x, y, z };
@@ -334,6 +335,37 @@ test('kontor projekteras med stark stomme, inte trästomme', () => {
     assert.equal(guide.ready, false);
     assert.equal(guide.id, 'choose');
     assert.match(guide.next, /stål|betong|stomme/i);
+});
+
+test('sandlådans öppna lastprov räknas inte som godkänt', () => {
+    const members = [
+        member(node(0, 0, 0), node(0, 6.4, 0)),
+        member(node(4, 0, 0), node(4, 6.4, 0)),
+        member(node(0, 0, 4), node(0, 6.4, 4)),
+        member(node(4, 0, 4), node(4, 6.4, 4)),
+        member(node(0, 3.2, 0), node(4, 3.2, 0)),
+        member(node(0, 3.2, 4), node(4, 3.2, 4)),
+        member(node(0, 3.2, 0), node(0, 3.2, 4)),
+        member(node(4, 3.2, 0), node(4, 3.2, 4)),
+        member(node(0, 6.4, 0), node(4, 6.4, 0)),
+        member(node(0, 6.4, 4), node(4, 6.4, 4)),
+        member(node(0, 6.4, 0), node(0, 6.4, 4)),
+        member(node(4, 6.4, 0), node(4, 6.4, 4)),
+        { ...member(node(0, 0, 0), node(4, 3.2, 0)), materialKey: 'strut_wood', material: { isStrut: true } },
+        { ...member(node(0, 0, 0), node(0, 3.2, 4)), materialKey: 'strut_wood', material: { isStrut: true } }
+    ];
+    const guide = buildGuide({
+        members,
+        buildingHeight: 6.4,
+        targetHeight: 0,
+        minFloors: 0,
+        testScenario: SANDBOX_LEVEL.testScenario,
+        ground: SANDBOX_LEVEL.ground
+    });
+    assert.equal(guide.ready, false);
+    assert.equal(guide.id, 'load');
+    assert.match(guide.next, /Starta testet själv/);
+    assert.doesNotMatch(guide.next, /klarar lastprovet/);
 });
 
 test('pågående pelardrag säger hur draget ska göras', () => {

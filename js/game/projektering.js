@@ -200,7 +200,7 @@ export function assessLoad(members, scenario, ground, maxStressAllowed = 0.9) {
     if (!scenario) return { ok: true, broken: 0, stress: 0, skipped: true };
     const requested = Number(scenario.duration) || 8;
     if (requested > GUIDE_LOAD_LIMIT) {
-        return { ok: true, broken: 0, stress: 0, skipped: true, unbounded: true };
+        return { ok: false, broken: 0, stress: 0, skipped: true, unbounded: true };
     }
     const stressLimit = Number(maxStressAllowed) || 0.9;
     const key = memberSignature(members, scenario, ground, stressLimit);

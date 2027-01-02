@@ -72,6 +72,7 @@ test('sandlådans obegränsade lastprov fryser inte vägledningen', () => {
     const load = assessLoad([], SANDBOX_LEVEL.testScenario, SANDBOX_LEVEL.ground);
     assert.equal(load.skipped, true);
     assert.equal(load.unbounded, true);
+    assert.equal(load.ok, false);
     assert.ok(Date.now() - started < 500);
 });
 

@@ -242,7 +242,16 @@ export function buildGuide(input = {}) {
             };
         } else {
             const load = input.dragging ? { ok: false, skipped: true } : assessLoad(members, input.testScenario, input.ground, input.maxStressAllowed);
-            if (input.testScenario && !load.ok) {
+            if (input.testScenario && load.unbounded) {
+                guide = {
+                    step: 6,
+                    id: 'load',
+                    title: 'Starta lastprovet själv',
+                    next: 'Sandlådans lastprov är öppet och körs inte i vägledningen. Starta testet själv när stommen är klar.',
+                    recommendTool: 'inspect',
+                    recommendMaterial: null
+                };
+            } else if (input.testScenario && !load.ok) {
                 guide = {
                     step: 6,
                     id: 'load',
@@ -369,6 +378,16 @@ function projectGuide(input, frame) {
         };
     }
     const load = input.dragging ? { ok: false, skipped: true } : assessLoad(input.members, input.testScenario || plot?.testScenario, input.ground || plot?.ground, input.maxStressAllowed ?? 0.9);
+    if (load.unbounded) {
+        return {
+            step: 4,
+            id: 'load',
+            title: 'Starta lastprovet själv',
+            next: 'Lastprovet är öppet och körs inte i vägledningen. Starta testet själv när stommen är klar.',
+            recommendTool: 'inspect',
+            recommendMaterial: null
+        };
+    }
     if (!load.ok) {
         return {
             step: 4,

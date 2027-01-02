@@ -87,6 +87,9 @@ export class PhysicsEngine {
         }
         this.debris = [];
         this.particles = [];
+        for (const member of this.members) {
+            if (member.material?.isPile && !member.material?.isFrictionPile) this._holdPileHead(member);
+        }
         this.updateNodeMasses();
         this.calculateStats();
     }
@@ -239,7 +242,7 @@ export class PhysicsEngine {
         if (!a || !b) return;
         const lower = (a.y ?? 0) <= (b.y ?? 0) ? a : b;
         const upper = lower === a ? b : a;
-        const tip = lower.isBedrockPinned ? lower : (upper.isBedrockPinned ? upper : null);
+        const tip = this._isRealPileSupport(lower) ? lower : (this._isRealPileSupport(upper) ? upper : null);
         const head = tip === lower ? upper : tip === upper ? lower : null;
         if (!tip || !head || head === tip) return;
         const terrain = this.terrain;
@@ -311,12 +314,17 @@ export class PhysicsEngine {
         };
     }
 
+    _isRealPileSupport(node) {
+        if (!node || node.pileHeadHeld) return false;
+        return !!(node.pileTipBearing || node.isBedrockPinned);
+    }
+
     _pileStillHolds(head) {
         for (const member of this.members) {
             if (!member || member.isBroken || !member.material?.isPile || member.material?.isFrictionPile) continue;
             if (member.nodeA !== head && member.nodeB !== head) continue;
             const other = member.nodeA === head ? member.nodeB : member.nodeA;
-            if (other?.isBedrockPinned) return true;
+            if (this._isRealPileSupport(other)) return true;
         }
         return false;
     }
@@ -911,6 +919,11 @@ export class PhysicsEngine {
         // Ta bort från anslutningslistor
         member.nodeA.connectedMembers = member.nodeA.connectedMembers.filter(m => m !== member);
         member.nodeB.connectedMembers = member.nodeB.connectedMembers.filter(m => m !== member);
+
+        if (member.material?.isPile && !member.material?.isFrictionPile) {
+            this._releasePileHead(member.nodeA);
+            this._releasePileHead(member.nodeB);
+        }
 
         // Skapa skräp / rasmassa som faller
         const midX = (member.nodeA.x + member.nodeB.x) / 2;

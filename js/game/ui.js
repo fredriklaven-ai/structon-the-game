@@ -966,7 +966,8 @@ export class UIManager {
             this.game.cityView.render(
                 this.game.company.car,
                 this.view3d.displayWidth || this.canvas.clientWidth,
-                this.view3d.displayHeight || this.canvas.clientHeight
+                this.view3d.displayHeight || this.canvas.clientHeight,
+                this.game.company.completed
             );
             return;
         }

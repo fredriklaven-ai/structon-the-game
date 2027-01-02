@@ -62,8 +62,8 @@ export function surfaceAt(x, z) {
 const DRAG = { road: 0, walk: 0.8, grass: 2.2 };
 const LIMIT = { road: 1, walk: 0.8, grass: 0.55 };
 
-/** Delade inställningar som vyn styr: väta och begärd återställning. */
-export const driveEnv = { wet: 0, reset: false, impacts: 0, impact: 0 };
+/** Delade inställningar som vyn styr: väta, begärd återställning och gatulivets inbromsning. */
+export const driveEnv = { wet: 0, reset: false, impacts: 0, impact: 0, assist: null };
 
 export function createVehicle(pose) {
     return { x: pose.x, z: pose.z, heading: pose.heading || 0, speed: 0, map: MAP_ID, slip: 0, steer: 0, wheel: 0, yaw: 0, accel: 0, lat: 0, acc: 0, hold: 0, braking: false, reversing: false };
@@ -204,5 +204,5 @@ export function stepVehicle(car, input = {}, dt = 0, collider = cityCollider()) 
         tick(c, input, collider, surface, driveEnv.wet);
         c.acc -= STEP;
     }
-    return c;
+    return driveEnv.assist ? driveEnv.assist(c, car, input, dt) : c;
 }

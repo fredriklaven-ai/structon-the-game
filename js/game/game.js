@@ -40,6 +40,7 @@ import {
     needsAgreement,
     hasAgreement,
     signAgreement,
+    COMPANY_SAVE_VERSION,
     migrateCompanySave
 } from './development.js';
 
@@ -172,7 +173,7 @@ export class StructonGame {
     saveCompany() {
         try {
             localStorage.setItem('structon_company', JSON.stringify({
-                saveVersion: 2,
+                saveVersion: COMPANY_SAVE_VERSION,
                 cash: this.company.cash,
                 ownedPlotIds: this.company.ownedPlotIds,
                 completed: this.company.completed,

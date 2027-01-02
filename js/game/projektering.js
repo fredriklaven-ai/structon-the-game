@@ -219,9 +219,19 @@ export function assessLoad(members, scenario, ground, maxStressAllowed = 0.9) {
             node.soilType || null,
             node.initialZ ?? node.z ?? 0
         );
-        copy.isBedrockPinned = !!node.initialBedrockPinned || !!node.isBedrockPinned;
-        copy.initialBedrockPinned = copy.isBedrockPinned;
-        copy.isGroundAnchor = !!node.isGroundAnchor;
+        const held = !!node.pileHeadHeld && node.pileHeadPrev;
+        copy.pileTipBearing = !!node.pileTipBearing;
+        if (held) {
+            copy.fixed = !!node.pileHeadPrev.fixed;
+            copy.initialFixed = !!node.pileHeadPrev.initialFixed;
+            copy.isBedrockPinned = !!node.pileHeadPrev.isBedrockPinned;
+            copy.initialBedrockPinned = copy.isBedrockPinned;
+            copy.isGroundAnchor = !!node.pileHeadPrev.isGroundAnchor;
+        } else {
+            copy.isBedrockPinned = !!node.initialBedrockPinned || !!node.isBedrockPinned;
+            copy.initialBedrockPinned = copy.isBedrockPinned;
+            copy.isGroundAnchor = !!node.isGroundAnchor;
+        }
         nodeMap.set(node, copy);
         return copy;
     };

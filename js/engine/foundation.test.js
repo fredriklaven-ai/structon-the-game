@@ -173,3 +173,28 @@ test('påle mellan två hållna grundnoder räknas inte som bergstöd', () => {
     assert.equal(headA.isBedrockPinned, false);
     assert.equal(headB.fixed, true);
 });
+
+test('skarvad påle till berg håller grundnoden', () => {
+    const physics = new PhysicsEngine();
+    const terrain = new TerrainEngine({
+        seed: 91, leftX: -12, rightX: 12, surfaceY: 0, bedrockY: -5.4,
+        surfaceAmp: 0.05, bedrockAmp: 0.05, soilType: 'soft_clay'
+    });
+    physics.terrain = terrain;
+    const surf = terrain.surfaceY(0);
+    const head = physics.addNode(0, surf, false, 'soft_clay', 0);
+    const splice = physics.addNode(0, surf - 2.2, false, 'soft_clay', 0);
+    const tip = physics.addNode(0, terrain.bedrockY(0) - 0.4, false, 'bedrock', 0);
+    const lower = physics.addMember(splice, tip, 'pile_driven');
+    physics.addMember(head, splice, 'pile_driven');
+    assert.equal(splice.pileHeadHeld, true);
+    assert.equal(head.fixed, true);
+    assert.equal(head.pileHeadHeld, true);
+    physics.resetToBlueprint();
+    assert.equal(head.fixed, true);
+    assert.equal(head.isBedrockPinned, true);
+    physics.removeMember(lower);
+    assert.equal(head.fixed, false);
+    assert.equal(head.isBedrockPinned, false);
+    assert.equal(splice.pileHeadHeld, false);
+});

@@ -6,6 +6,7 @@
 import { LEVELS } from './levels.js';
 
 export const STARTING_CASH = 2500000;
+export const COMPANY_SAVE_VERSION = 1;
 export const FLOOR_HEIGHT = 3.2;
 
 export const USES = {
@@ -249,11 +250,45 @@ export const PLOTS = [
 
 export function createCompany() {
     return {
+        schemaVersion: COMPANY_SAVE_VERSION,
         cash: STARTING_CASH,
         ownedPlotIds: [],
         completed: [],
         agreements: [],
         active: null
+    };
+}
+
+/**
+ * Migrates saves written before exploitation agreements were introduced.
+ * Already-owned or active development plots keep their existing investment:
+ * the agreement is recorded without charging cash or adding construction days.
+ * Versioned saves always retain their explicit agreement state.
+ */
+export function migrateCompanySave(save) {
+    const source = save && typeof save === 'object' && !Array.isArray(save) ? save : {};
+    const version = Number.isInteger(source.schemaVersion) ? source.schemaVersion : 0;
+    const agreements = Array.isArray(source.agreements) ? [...source.agreements] : [];
+
+    if (version < COMPANY_SAVE_VERSION) {
+        const protectedPlotIds = new Set(
+            Array.isArray(source.ownedPlotIds) ? source.ownedPlotIds : []
+        );
+        if (typeof source.active?.plotId === 'string') {
+            protectedPlotIds.add(source.active.plotId);
+        }
+
+        for (const plot of PLOTS) {
+            if (needsAgreement(plot) && protectedPlotIds.has(plot.id) && !agreements.includes(plot.id)) {
+                agreements.push(plot.id);
+            }
+        }
+    }
+
+    return {
+        ...source,
+        schemaVersion: Math.max(version, COMPANY_SAVE_VERSION),
+        agreements
     };
 }
 

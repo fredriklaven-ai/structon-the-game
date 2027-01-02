@@ -25,6 +25,7 @@ import {
     PLOTS,
     USES,
     createCompany,
+    migrateCompanySave,
     buyPlot,
     chooseUse,
     resumePlot,
@@ -148,12 +149,13 @@ export class StructonGame {
         try {
             const data = localStorage.getItem('structon_company');
             if (!data) return createCompany();
-            const parsed = JSON.parse(data);
+            const parsed = migrateCompanySave(JSON.parse(data));
             const cash = Number(parsed.cash);
             const completed = parsed.completed || [];
             const active = parsed.active || null;
             const activeDone = active && completed.some((item) => item.plotId === active.plotId);
             return {
+                schemaVersion: parsed.schemaVersion || 1,
                 cash: Number.isFinite(cash) ? cash : createCompany().cash,
                 ownedPlotIds: parsed.ownedPlotIds || [],
                 completed,
@@ -169,6 +171,7 @@ export class StructonGame {
     saveCompany() {
         try {
             localStorage.setItem('structon_company', JSON.stringify({
+                schemaVersion: this.company.schemaVersion || 1,
                 cash: this.company.cash,
                 ownedPlotIds: this.company.ownedPlotIds,
                 completed: this.company.completed,

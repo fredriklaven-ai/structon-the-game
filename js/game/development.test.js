@@ -5,6 +5,7 @@ import {
     USES,
     STARTING_CASH,
     createCompany,
+    migrateCompanySave,
     buyPlot,
     chooseUse,
     orderMaterial,
@@ -212,4 +213,57 @@ test('en plan stomme på förskjutet byggplan räknas inte som djup', () => {
     }, members);
     assert.equal(check.ok, false);
     assert.ok(check.reasons.some((reason) => reason.includes('djup')));
+});
+
+
+test('legacy save migration preserves an owned active development project without retroactive costs', () => {
+    const active = {
+        plotId: 'solbacken',
+        useId: 'villa',
+        daysUsed: 7.5,
+        orderedMaterials: ['wood', 'pile_driven'],
+        structureCost: 123456,
+        customProjectState: { stage: 'framing' }
+    };
+    const completed = [{ plotId: 'karrtomten', income: 456789 }];
+    const migrated = migrateCompanySave({
+        cash: 987654,
+        ownedPlotIds: ['solbacken', 'karrtomten'],
+        completed,
+        active
+    });
+
+    assert.equal(migrated.schemaVersion, 1);
+    assert.equal(migrated.cash, 987654);
+    assert.deepEqual(migrated.ownedPlotIds, ['solbacken', 'karrtomten']);
+    assert.deepEqual(migrated.completed, completed);
+    assert.deepEqual(migrated.active, active);
+    assert.deepEqual(migrated.agreements, ['solbacken']);
+    assert.equal(migrated.active.daysUsed, 7.5);
+    assert.deepEqual(migrated.active.orderedMaterials, ['wood', 'pile_driven']);
+});
+
+test('versioned save with no agreement remains subject to current agreement rules', () => {
+    const migrated = migrateCompanySave({
+        schemaVersion: 1,
+        cash: 500000,
+        ownedPlotIds: ['solbacken'],
+        agreements: [],
+        active: null
+    });
+
+    assert.deepEqual(migrated.agreements, []);
+    assert.equal(migrated.cash, 500000);
+    assert.deepEqual(migrated.ownedPlotIds, ['solbacken']);
+});
+
+test('legacy city property migrates without inventing an exploitation agreement', () => {
+    const migrated = migrateCompanySave({
+        cash: 125000,
+        ownedPlotIds: ['karrtomten'],
+        active: { plotId: 'karrtomten', daysUsed: 3 }
+    });
+
+    assert.deepEqual(migrated.agreements, []);
+    assert.equal(migrated.active.daysUsed, 3);
 });

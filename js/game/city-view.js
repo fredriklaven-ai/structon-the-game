@@ -503,6 +503,9 @@ export class CityView {
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = 'rgba(28, 32, 36, 0.78)';
         ctx.fillRect(16, 28, 480, 72);
+        // Körvyn speglas i sidled, så texten ritas spegelvänd här.
+        ctx.translate(512, 0);
+        ctx.scale(-1, 1);
         ctx.fillStyle = color;
         ctx.font = 'bold 42px sans-serif';
         ctx.textAlign = 'center';
@@ -1313,11 +1316,11 @@ export class CityView {
                 const side = i % 2 === 0 ? 1 : -1;
                 const lx = x + side * (ROAD_HALF_WIDTH + 1.7) * frame.px;
                 const lz = z + side * (ROAD_HALF_WIDTH + 1.7) * frame.pz;
-                if (!this._plotOccupies(lx, lz) && !this._landmarkOccupies(lx, lz) && isLand(lx, lz)) lampSpots.push([lx, lz, frame, side]);
+                if (!this._plotOccupies(lx, lz) && !this._landmarkOccupies(lx, lz) && isLand(lx, lz) && this._distToRoad(lx, lz) > ROAD_HALF_WIDTH + 1) lampSpots.push([lx, lz, frame, side]);
                 if (i % 2 === 0) {
                     const tx = x - side * (ROAD_HALF_WIDTH + 1.85) * frame.px;
                     const tz = z - side * (ROAD_HALF_WIDTH + 1.85) * frame.pz;
-                    if (!this._plotOccupies(tx, tz) && !this._landmarkOccupies(tx, tz) && isLand(tx, tz)) treeSpots.push([tx, tz]);
+                    if (!this._plotOccupies(tx, tz) && !this._landmarkOccupies(tx, tz) && isLand(tx, tz) && this._distToRoad(tx, tz) > ROAD_HALF_WIDTH + 1) treeSpots.push([tx, tz]);
                 }
             }
         }

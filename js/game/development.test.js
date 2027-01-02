@@ -101,13 +101,11 @@ test('rivningstomt i staden kräver inget exploateringsavtal', () => {
 });
 
 test('byggkostnad per m2 beror på användning och tomt', () => {
-    const cheap = PLOTS.find((plot) => plot.id === 'karrtomten');
-    const dear = PLOTS.find((plot) => plot.id === 'citylaget');
-    const villaCost = developmentCost(cheap, USES.villa, 100);
-    const shopCost = developmentCost(dear, USES.shopping, 100);
-    assert.equal(villaCost, Math.round(540000 * 0.6 * 100 / 32));
-    assert.ok(shopCost > developmentCost(dear, USES.villa, 100));
-    assert.ok(developmentCost(cheap, USES.villa, 100) > developmentCost(dear, USES.villa, 100));
+    const byId = (id) => PLOTS.find((plot) => plot.id === id);
+    // Förvalets stomme (32 m²) motsvarar hela referensprojektet, och 60 % är utveckling.
+    assert.equal(developmentCost(byId('karrtomten'), USES.villa, 32), 540000 * 0.6);
+    assert.equal(developmentCost(byId('solbacken'), USES.villa, 32), 330000 * 0.6);
+    assert.ok(developmentCost(byId('tegelkanten'), USES.apartments, 48) > developmentCost(byId('tegelkanten'), USES.villa, 48));
 });
 
 test('användningens krav på våningar, djup och pelaravstånd prövas', () => {

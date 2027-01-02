@@ -20,6 +20,7 @@ import {
     designProblems,
     erectDesignedFrame,
     frameChoices,
+    interpretIntent,
     strutChoices
 } from './projektering.js';
 import {
@@ -1538,7 +1539,15 @@ export class StructonGame {
         const use = useById(this.company.active?.useId);
         const design = this.ensureDesign();
         if (!plot || !use || !design) return;
-        const signature = JSON.stringify({ design, designed: !!this.company.active.designed, plot: plot.id, use: use.id });
+        const signature = JSON.stringify({
+            design,
+            designed: !!this.company.active.designed,
+            plot: plot.id,
+            use: use.id,
+            intent: this.company.active.intent || '',
+            summary: this.company.active.intentSummary || '',
+            notes: this.company.active.intentNotes || []
+        });
         if (panel.dataset.signature === signature) return;
         panel.dataset.signature = signature;
 
@@ -1561,9 +1570,19 @@ export class StructonGame {
             .map((item) => `<option value="${item.id}" ${design.struts === item.id ? 'selected' : ''}>${item.label}</option>`)
             .join('');
 
+        const intent = this.company.active.intent || '';
+        const summary = this.company.active.intentSummary || '';
+        const notes = this.company.active.intentNotes || [];
         panel.innerHTML = `
             <span class="brief-kicker">Projekteringsgruppen</span>
-            <strong>Välj komponenter</strong>
+            <strong>Beskriv huset</strong>
+            <label class="intent-label">Avsikt
+                <textarea id="intent-text" rows="3" placeholder="Till exempel: tre våningar, pelare 4 m, djup 4,5 m, trästomme med bjälklag och strävor"></textarea>
+            </label>
+            <button class="btn" id="interpret-intent-btn" type="button">Låt gruppen projektera</button>
+            ${summary ? `<p class="intent-summary">${summary.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>` : ''}
+            ${notes.map((note) => `<p class="intent-note">${String(note).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('')}
+            <strong>Styr komponenterna</strong>
             <label>Stomme <select data-design="frame">${frames}</select></label>
             <label>Våningar <select data-design="floors">${floorOptions.join('')}</select></label>
             <label>Pelaravstånd <select data-design="spacing">${spacingOptions}</select></label>
@@ -1579,10 +1598,42 @@ export class StructonGame {
             </select></label>` : ''}
             <button class="btn btn-primary" id="assign-team-btn" type="button">Ge uppdrag</button>
         `;
+        const intentField = panel.querySelector('#intent-text');
+        if (intentField) {
+            intentField.value = intent;
+            intentField.addEventListener('input', (event) => {
+                if (!this.company.active) return;
+                this.company.active.intent = event.target.value;
+            });
+        }
+        panel.querySelector('#interpret-intent-btn')?.addEventListener('click', () => this.applyBuildingIntent());
         panel.querySelectorAll('[data-design]').forEach((field) => {
             field.addEventListener('change', () => this.updateDesignField(field.dataset.design, field.value));
         });
         panel.querySelector('#assign-team-btn')?.addEventListener('click', () => this.assignProjectTeam());
+    }
+
+    applyBuildingIntent() {
+        const plot = plotById(this.company.active?.plotId);
+        const use = useById(this.company.active?.useId);
+        const field = document.getElementById('intent-text');
+        const text = field ? field.value : (this.company.active?.intent || '');
+        if (!plot || !use || !this.company.active) return;
+        const result = interpretIntent(text, plot, use);
+        this.company.active.intent = text;
+        if (!result.ok) {
+            this.showToast(result.reason);
+            return;
+        }
+        this.company.active.design = result.design;
+        this.company.active.designed = false;
+        this.company.active.intentSummary = result.summary;
+        this.company.active.intentNotes = result.notes;
+        const panel = document.getElementById('projektering');
+        if (panel) panel.dataset.signature = '';
+        this.saveCompany();
+        this.updateHUD();
+        this.showToast(result.notes[0] || 'Projekteringsgruppen har föreslagit en stomme. Styr komponenterna innan huset reses.');
     }
 
     updateDesignField(key, value) {
@@ -1592,6 +1643,8 @@ export class StructonGame {
         else if (key === 'floorBeams' || key === 'piles') design[key] = value === 'yes';
         else design[key] = value;
         this.company.active.designed = false;
+        this.company.active.intentSummary = '';
+        this.company.active.intentNotes = [];
         const panel = document.getElementById('projektering');
         if (panel) panel.dataset.signature = '';
         this.saveCompany();

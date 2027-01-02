@@ -9,6 +9,7 @@ import {
     assessLoad,
     defaultDesign,
     erectDesignedFrame,
+    interpretIntent,
     structureHasFloorBeams,
     structureHasStruts
 } from './projektering.js';
@@ -109,6 +110,48 @@ test('Kärrtomten-villa med pålar klarar skredlasten', () => {
     const physics = buildPlot(plot, USES.villa, design);
     const load = assessLoad(physics.members, plot.testScenario, plot.ground);
     assert.equal(load.ok, true, `brott=${load.broken} stress=${load.stress}`);
+});
+
+test('gruppen läser avsikten och föreslår en styrbar stomme', () => {
+    const plot = PLOTS.find((item) => item.id === 'tegelkanten');
+    const result = interpretIntent('Tre våningar, pelare 4 m, djup 4,5 m, trästomme med bjälklag och trästrävor', plot, USES.villa);
+    assert.equal(result.ok, true);
+    assert.equal(result.design.floors, 3);
+    assert.equal(result.design.spacing, 4);
+    assert.equal(result.design.depth, 4.5);
+    assert.equal(result.design.frame, 'wood');
+    assert.equal(result.design.floorBeams, true);
+    assert.equal(result.design.struts, 'strut_wood');
+    assert.match(result.summary, /3 våningar/);
+    const steered = { ...result.design, floors: 2, spacing: 3 };
+    const physics = buildPlot(plot, USES.villa, steered);
+    assert.equal(structureHasFloorBeams(physics.members, (x) => physics.terrain.surfaceY(x), steered.floors), true);
+    assert.equal(structureHasStruts(physics.members), true);
+    const load = assessLoad(physics.members, plot.testScenario, plot.ground);
+    assert.equal(load.ok, true, `brott=${load.broken} stress=${load.stress}`);
+});
+
+test('gruppen sänker våningar som bygglovet inte tillåter', () => {
+    const plot = PLOTS.find((item) => item.id === 'solbacken');
+    const result = interpretIntent('fyra våningar med bjälklag och strävor', plot, USES.villa);
+    assert.equal(result.ok, true);
+    assert.equal(result.design.floors, 2);
+    assert.match(result.notes.join(' '), /högst 2 våningar/);
+});
+
+test('kontor som ber om trä får en starkare stomme', () => {
+    const plot = PLOTS.find((item) => item.id === 'citylaget');
+    const result = interpretIntent('fyra våningar trästomme med bjälklag och strävor', plot, USES.office);
+    assert.equal(result.ok, true);
+    assert.notEqual(result.design.frame, 'wood');
+    assert.match(result.notes.join(' '), /starkare stomme/);
+});
+
+test('tom avsikt ger inget förslag', () => {
+    const plot = PLOTS.find((item) => item.id === 'tegelkanten');
+    const result = interpretIntent('   ', plot, USES.villa);
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /Beskriv huset/);
 });
 
 test('vägledningens lastprov räknar inte en hållen pålskarv som berg', () => {

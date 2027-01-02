@@ -60,9 +60,10 @@ test('sparfil utan version men med avtal behåller avtal, hyra och projektering'
         rentBank: 0.4,
         active
     });
-    assert.equal(loaded.cash, -5000);
+    assert.equal(loaded.cash, 0);
+    assert.equal(loaded.debt, 5000);
     assert.deepEqual(loaded.agreements, ['solbacken']);
-    assert.equal(loaded.completed[0].rentPerSecond, 435.2);
+    assert.equal(Math.round(loaded.completed[0].rentPerSecond * 60), 100000);
     assert.equal(loaded.completed[0].collectedRent, 1200);
     assert.equal(loaded.rentBank, 0.4);
     assert.deepEqual(loaded.active.design, design);

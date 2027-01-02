@@ -5,6 +5,8 @@
  */
 
 import { LegacyCityRenderer } from './city-render/legacy.js';
+import { NEW_CITY } from './new-city/adapter.js';
+import { NewCityView } from './new-city/view.js';
 import * as THREE from 'three';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
 import { MATERIALS } from '../engine/materials.js';
@@ -89,6 +91,7 @@ function gravelTexture() {
 
 export class CityView {
     constructor(renderer) {
+        if (NEW_CITY) return new NewCityView(renderer);
         this.renderer = renderer;
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1600);

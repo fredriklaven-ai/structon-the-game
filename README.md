@@ -67,6 +67,7 @@ Staden ritas av modulerna i `js/game/city-render/`: himmel och ljus, PBR-materia
 - **Grafik**: Låg, Mellan eller Hög. Nivån väljs automatiskt och sänks om bilden hackar. Knappen *Grafik* i körläget eller `?quality=low|medium|high` låser valet.
 - **Ljus**: gryning, dag, sen eftermiddag (standard), regn och blå timmen. Byt med knappen *Ljus* eller `?mood=gryning|dag|sen_eftermiddag|regn|bla_timmen`.
 - **Mätning**: `?stats=1` visar bildfrekvens, ritanrop och trianglar mot nivåns budget.
+- **Ny stad i verklig skala**: `?stad=ny` öppnar City med vägar till alla sex tomter. Kartdatan ligger i `js/game/new-city/map-data.js`, och `placeFor()` i `map.js` slår upp manusets `plotId` och `landmarkId`. `?stad=ny&mat=1` kör mätsträckan start → Centralplan → Hamnläget → Cityläget och sammanfattar ritanrop och trianglar.
 
 Renderingen är oberoende av kartan. `legacy.js` och `legacy-map.js` kopplar in den nuvarande staden. En ny karta använder `CityRenderer` direkt:
 

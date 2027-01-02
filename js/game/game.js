@@ -1743,6 +1743,7 @@ export class StructonGame {
             this.showToast(result.reason);
             return;
         }
+        const before = { ...this.ensureDesign() };
         this.company.active.design = result.design;
         this.company.active.designed = false;
         this.company.active.intentSummary = result.summary;
@@ -1752,6 +1753,9 @@ export class StructonGame {
         this.saveCompany();
         this.updateHUD();
         this.showToast(result.notes[0] || 'Projekteringsgruppen har föreslagit en stomme. Styr komponenterna innan huset reses.');
+        for (const [field, equals] of Object.entries(result.design)) {
+            if (before[field] !== equals) this.emitProject('design_changed', { field, equals });
+        }
     }
 
     updateDesignField(key, value) {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BLOCKS, NODES, PLACES, ROAD_CLASSES, ROADS, START, center, createDriver, drivable, findPath, greyVolumes, groundAt, inside, linksAt, measureRoute, nearestRoad, placeFor, places, pointOnPath } from './map.js';
+import { BLOCKS, NODES, PLACES, ROAD_CLASSES, ROADS, START, center, createDriver, drivable, findPath, groundAt, inside, linksAt, measureRoute, nearestRoad, placeFor, places, pointOnPath } from './map.js';
+import { solidVolumes } from './blocks.js';
 import { Measurement } from './measure.js';
 
 // Kartan väljs när city.js läses in.
@@ -56,7 +57,7 @@ test('vägnätet hänger ihop och går på land eller bro', () => {
 });
 
 test('hus och tomter lämnar gaturummet fritt', () => {
-    const solid = [...greyVolumes(), ...places('plot').map((p) => p.lot)];
+    const solid = [...solidVolumes(), ...places('plot').map((p) => p.lot)];
     for (const r of ROADS) {
         const reach = r.halfWidth + r.sidewalk - 0.1;
         const box = { x0: Math.min(r.x1, r.x2) - reach, x1: Math.max(r.x1, r.x2) + reach, z0: Math.min(r.z1, r.z2) - reach, z1: Math.max(r.z1, r.z2) + reach };

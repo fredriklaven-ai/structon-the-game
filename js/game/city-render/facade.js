@@ -90,7 +90,7 @@ export function groundFloorPlan(width, style, { street = true, shops, seed = 1 }
 /**
  * Fyller i en husbeskrivning. Indata: { x0, x1, z0, z1, floors, style, seed }
  * och valfritt y, color, roof, sides, groundFloor, floorHeight, window, bay, lit.
- * sides har ordningen norr, öster, söder, väster: { street, covered }.
+ * sides har ordningen norr, öster, söder, väster: { street, covered, blank }.
  */
 export function describeBuilding(b) {
     const style = FACADE_STYLES[b.style] ? b.style : 'classic';

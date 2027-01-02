@@ -271,7 +271,7 @@ export function buildCityStreets(library, map) {
     fences(chunks);
     railway(chunks);
     chunks.build(library.city, group, { castShadow: false, name: 'streets' });
-    const feet = [...(map.buildings || []), ...(map.feet || [])];
+    const feet = map.feet || map.buildings || [];
     if (feet.length) group.add(buildContactShadows(feet));
     group.add(buildWater(library, BOUNDS));
     return group;

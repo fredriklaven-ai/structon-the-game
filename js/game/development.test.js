@@ -4,6 +4,7 @@ import {
     PLOTS,
     USES,
     STARTING_CASH,
+    RENT_RATE,
     createCompany,
     buyPlot,
     chooseUse,
@@ -18,7 +19,15 @@ import {
     developmentCost,
     settleProject,
     nearestColumnSpacing,
-    columnBases
+    columnBases,
+    collectRent,
+    rentPerSecond,
+    portfolioRentPerSecond,
+    structureSnapshot,
+    structureGroundY,
+    playerBuildingSpec,
+    normalizeCompletedItem,
+    isProjectStarted
 } from './development.js';
 
 test('billigare tomter har fler problem, kortare tid och hårdare bygglov', () => {
@@ -131,7 +140,7 @@ test('användningens krav på våningar, djup och pelaravstånd prövas', () => 
     assert.equal(flat.ok, false);
 });
 
-test('uppgörelsen ger intäkt efter kostnad, försening och risk', () => {
+test('uppgörelsen tar kostnad och startar hyra i stället för engångsintäkt', () => {
     const plot = PLOTS.find((item) => item.id === 'solbacken');
     const members = [
         { materialKey: 'column_wood', nodeA: { x: -3, y: 0, z: 0 }, nodeB: { x: -3, y: 6.4, z: 0 } },
@@ -155,8 +164,12 @@ test('uppgörelsen ger intäkt efter kostnad, försening och risk', () => {
         rng: () => 0.99
     });
     assert.equal(settled.ok, true);
-    assert.ok(settled.income > settled.totalCost);
+    assert.equal(settled.income, 0);
     assert.equal(settled.accident, false);
+    assert.ok(settled.rentPerSecond > 0);
+    assert.equal(settled.rentPerSecond, rentPerSecond(USES.villa, settled.area));
+    assert.equal(settled.structure.length, 3);
+    assert.ok(settled.profit < 0);
 
     const late = settleProject({
         plot,
@@ -177,8 +190,11 @@ test('uppgörelsen ger intäkt efter kostnad, försening och risk', () => {
 test('köpt tomt kan fortsättas och svår mark kräver pålar', () => {
     const company = createCompany();
     assert.equal(buyPlot(company, 'karrtomten').ok, true);
-    assert.equal(buyPlot(company, 'solbacken').ok, false);
-    company.active = null;
+    const second = buyPlot(company, 'solbacken');
+    assert.equal(second.ok, true);
+    assert.equal(second.opened, true);
+    assert.equal(company.active.plotId, 'solbacken');
+    assert.equal(company.ownedPlotIds.includes('karrtomten'), true);
     const resumed = resumePlot(company, 'karrtomten');
     assert.equal(resumed.ok, true);
     assert.equal(company.active.plotId, 'karrtomten');
@@ -212,4 +228,86 @@ test('en plan stomme på förskjutet byggplan räknas inte som djup', () => {
     }, members);
     assert.equal(check.ok, false);
     assert.ok(check.reasons.some((reason) => reason.includes('djup')));
+});
+
+test('bolaget kan äga flera tomter men bara ett påbörjat bygge', () => {
+    const company = createCompany();
+    assert.equal(buyPlot(company, 'karrtomten').ok, true);
+    assert.equal(chooseUse(company, 'villa').ok, true);
+    assert.equal(isProjectStarted(company.active), true);
+    const bought = buyPlot(company, 'solbacken');
+    assert.equal(bought.ok, true);
+    assert.equal(bought.opened, false);
+    assert.equal(company.active.plotId, 'karrtomten');
+    assert.equal(company.ownedPlotIds.includes('solbacken'), true);
+    const blocked = resumePlot(company, 'solbacken');
+    assert.equal(blocked.ok, false);
+    company.active.useId = null;
+    company.active.orderedMaterials = [];
+    assert.equal(resumePlot(company, 'solbacken').ok, true);
+    assert.equal(company.active.plotId, 'solbacken');
+});
+
+test('hyra tickar från färdiga hus medan kassan bara ökar i hela kronor', () => {
+    const company = createCompany();
+    const start = company.cash;
+    company.completed = [
+        normalizeCompletedItem({
+            plotId: 'solbacken',
+            useId: 'villa',
+            area: 48,
+            floors: 2,
+            rentPerSecond: 48 * USES.villa.incomePerM2 * RENT_RATE
+        })
+    ];
+    assert.ok(portfolioRentPerSecond(company) > 10);
+    const paid = collectRent(company, 2.4);
+    assert.ok(paid >= 1);
+    assert.equal(company.cash, start + paid);
+    assert.ok(company.rentBank < 1);
+    assert.ok(company.completed[0].collectedRent > 0);
+});
+
+test('stommen sparas och skalas till stadstomten', () => {
+    const members = [
+        { materialKey: 'wood', nodeA: { x: -6, y: 0, z: -4 }, nodeB: { x: 6, y: 0, z: -4 } },
+        { materialKey: 'wood', nodeA: { x: -6, y: 0, z: 4 }, nodeB: { x: 6, y: 6.4, z: 4 } }
+    ];
+    const snap = structureSnapshot(members);
+    assert.equal(snap.length, 2);
+    const spec = playerBuildingSpec({
+        plotId: 'karrtomten',
+        useId: 'villa',
+        floors: 2,
+        area: 48,
+        structure: snap
+    }, { site: 'demolished' });
+    assert.equal(spec.kind, 'plaster');
+    assert.ok(spec.width <= 7.2);
+    assert.ok(spec.depth <= 6.4);
+    assert.ok(spec.bars.length === 2);
+    const office = playerBuildingSpec({ useId: 'office', floors: 5, area: 200, structure: [] }, { site: 'exploatering' });
+    assert.equal(office.kind, 'glass');
+    assert.ok(office.width >= 3.2);
+});
+
+test('pålad stomme lyfts inte ovanför fasaden', () => {
+    const members = [
+        { materialKey: 'column_rc', nodeA: { x: 0, y: 4.9, z: 0 }, nodeB: { x: 0, y: 8.1, z: 0 } },
+        { materialKey: 'pile_driven', nodeA: { x: 0, y: 4.9, z: 0 }, nodeB: { x: 0, y: -3.1, z: 0 } }
+    ];
+    const snap = structureSnapshot(members);
+    assert.equal(structureGroundY(snap), 4.9);
+    const spec = playerBuildingSpec({
+        plotId: 'karrtomten',
+        useId: 'villa',
+        floors: 2,
+        area: 48,
+        structure: snap
+    }, { site: 'demolished' });
+    const column = spec.bars.find((bar) => bar.materialKey === 'column_rc');
+    const pile = spec.bars.find((bar) => bar.materialKey === 'pile_driven');
+    assert.ok(Math.min(column.ay, column.by) < 0.2);
+    assert.ok(Math.max(column.ay, column.by) > 2);
+    assert.ok(Math.min(pile.ay, pile.by) < -2);
 });

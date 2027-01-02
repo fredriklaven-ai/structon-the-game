@@ -6,6 +6,7 @@
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
+import { historyMemberRecords, historyNodeRecord, nodeLockedForDelete } from './sandbox.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -362,7 +363,7 @@ export class UIManager {
         const nearestNode = this.nearestNodeAt(world);
         
         if (this.activeTool === 'delete') {
-            if (nearestNode && !nearestNode.fixed) {
+            if (nearestNode && !nodeLockedForDelete(nearestNode)) {
                 this.game.physics.removeNode(nearestNode);
                 this.game.audio.playDelete();
                 if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
@@ -854,16 +855,8 @@ export class UIManager {
     saveState() {
         // Spara nod- och balkkonfiguration för Undo
         const snapshot = {
-            nodes: this.game.physics.nodes.map(n => ({
-                x: n.x, y: n.y, z: n.z || 0, fixed: n.fixed, soilType: n.soilType, id: n.id,
-                isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor,
-                pileHeadHeld: !!n.pileHeadHeld, pileHeadPrev: n.pileHeadPrev || null
-            })),
-            members: this.game.physics.members.filter(m => !m.isBroken).map(m => ({
-                nodeAIdx: this.game.physics.nodes.indexOf(m.nodeA),
-                nodeBIdx: this.game.physics.nodes.indexOf(m.nodeB),
-                materialKey: m.materialKey
-            }))
+            nodes: this.game.physics.nodes.map((n) => historyNodeRecord(n)),
+            members: historyMemberRecords(this.game.physics.nodes, this.game.physics.members)
         };
         this.history = this.history.slice(0, this.historyIndex + 1);
         this.history.push(snapshot);
@@ -904,6 +897,9 @@ export class UIManager {
             }
         }
         this.game.physics.calculateStats();
+        if (this.game.isSandbox && this.game.sandboxLive) {
+            this.game.physics.foundGroundContactNodes();
+        }
     }
 
     renderDriveFallback(ctx, width, height) {
@@ -934,10 +930,13 @@ export class UIManager {
             ctx.lineTo(b.x, b.y);
             ctx.stroke();
         }
-        for (const site of Object.values(CITY_PLOTS)) {
+        const completed = this.game.company?.completed || [];
+        for (const [id, site] of Object.entries(CITY_PLOTS)) {
             const p = toScreen(site.x, site.z);
-            ctx.fillStyle = site.zone === 'city' ? '#8a8178' : '#7f9458';
-            ctx.fillRect(p.x - 10 * scale, p.y - 8 * scale, 20 * scale, 16 * scale);
+            const done = completed.some((item) => item.plotId === id);
+            ctx.fillStyle = done ? '#cfc3b0' : (site.zone === 'city' ? '#8a8178' : '#7f9458');
+            const h = done ? 22 * scale : 16 * scale;
+            ctx.fillRect(p.x - 10 * scale, p.y - h / 2, 20 * scale, h);
         }
         for (const landmark of LANDMARKS) {
             if (landmark.id === 'vasagatan' || landmark.id === 'gamla-stan') continue;
@@ -1814,7 +1813,7 @@ export class UIManager {
             let lineWidth = Math.max(3, (mat.thickness / 100) * this.zoom);
 
             // Spänningskarta (Heatmap) – grön→röd efter utnyttjandegrad, synlig genom transparent fasad
-            if (this.isHeatmapActive && (this.game.gameState === 'simulate' || this.game.gameState === 'test' || this.game.gameState === 'report' || m.stressRatio > 0.3)) {
+            if (this.isHeatmapActive && (this.game.gameState === 'simulate' || this.game.gameState === 'test' || this.game.gameState === 'report' || this.game.sandboxLive || m.stressRatio > 0.3)) {
                 const ratio = m.stressRatio;
                 strokeColor = this.stressHeatColor(ratio);
                 if (ratio > 0.92) {

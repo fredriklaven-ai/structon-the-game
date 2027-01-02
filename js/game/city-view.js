@@ -5,7 +5,8 @@
  */
 
 import * as THREE from 'three';
-import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
+import { playerBuildingSpec } from './development.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -1020,6 +1021,8 @@ export class CityView {
     }
 
     _addPlots() {
+        this.plotGroups = {};
+        this.plotLooks = {};
         for (const [id, site] of Object.entries(CITY_PLOTS)) {
             const group = new THREE.Group();
             group.position.set(site.x, 0, site.z);
@@ -1055,11 +1058,13 @@ export class CityView {
         const site = CITY_PLOTS[id];
         const group = this.plotGroups[id];
         if (!site || !group) return;
-        const look = completed ? `done:${completed.useId || 'villa'}` : 'open';
+        const look = completed
+            ? `done:${completed.useId || 'villa'}:${completed.floors || 0}:${completed.area || 0}`
+            : 'open';
         if (this.plotLooks[id] === look) return;
         this.plotLooks[id] = look;
         this._clearGroup(group);
-        if (completed) this._addFinishedHouse(group, site, completed.useId || 'villa', id);
+        if (completed) this._addFinishedHouse(group, site, completed, id);
         else if (site.site === 'demolished') this._addDemolishedSite(group, id);
         else this._addOpenField(group);
         this._addPlotSign(group, site, !!completed);
@@ -1133,58 +1138,68 @@ export class CityView {
         return { floors: 2, kind: 'wood', w: city ? 4.8 : 6.4, d: city ? 4.4 : 5.6, pitched: true };
     }
 
-    _addFinishedHouse(group, site, useId, id) {
-        const spec = this._finishedHouseSpec(useId, site);
+    _addFinishedHouse(group, site, completion, id) {
+        const built = playerBuildingSpec(completion, site);
+        const fallback = this._finishedHouseSpec(completion?.useId || 'villa', site);
+        const w = built.width || fallback.w;
+        const d = built.depth || fallback.d;
+        const floors = built.floors || fallback.floors;
+        const kind = built.kind === 'plaster' ? 'wood' : (built.kind || fallback.kind);
+        const pitched = kind === 'wood' || completion?.useId === 'villa';
+        const point = plotBuildingPoint(site);
+        const ox = point ? point.x - site.x : 0;
+        const oz = point ? point.z - site.z : 0;
+
         const yard = new THREE.Mesh(
             new THREE.BoxGeometry(site.site === 'demolished' ? 7.2 : 16, 0.08, site.site === 'demolished' ? 6.6 : 12),
             new THREE.MeshStandardMaterial({ color: '#6d8a52', roughness: 1 })
         );
-        yard.position.y = 0.04;
+        yard.position.set(ox, 0.04, oz);
         yard.receiveShadow = true;
         group.add(yard);
 
-        const seed = id.length * 13 + spec.floors;
-        const h = spec.floors * 3.15;
-        const map = finishedFacadeTexture(spec.kind, spec.floors, seed);
+        const seed = id.length * 13 + floors;
+        const h = floors * 3.15;
+        const map = finishedFacadeTexture(kind, floors, seed);
         map.repeat.set(1, 1);
         const body = new THREE.Mesh(
-            new THREE.BoxGeometry(spec.w, h, spec.d),
+            new THREE.BoxGeometry(w, h, d),
             new THREE.MeshStandardMaterial({
                 map,
                 color: '#ffffff',
-                roughness: spec.kind === 'glass' ? 0.28 : 0.74,
-                metalness: spec.kind === 'glass' ? 0.22 : 0.04
+                roughness: kind === 'glass' ? 0.28 : 0.74,
+                metalness: kind === 'glass' ? 0.22 : 0.04
             })
         );
-        body.position.y = h / 2;
+        body.position.set(ox, h / 2, oz);
         body.castShadow = true;
         body.receiveShadow = true;
         group.add(body);
 
         const plinth = new THREE.Mesh(
-            new THREE.BoxGeometry(spec.w + 0.25, 0.45, spec.d + 0.25),
+            new THREE.BoxGeometry(w + 0.25, 0.45, d + 0.25),
             new THREE.MeshStandardMaterial({ color: '#6d675f', roughness: 0.88 })
         );
-        plinth.position.y = 0.22;
+        plinth.position.set(ox, 0.22, oz);
         plinth.castShadow = true;
         group.add(plinth);
 
-        if (spec.pitched) {
+        if (pitched) {
             const roof = new THREE.Mesh(
-                new THREE.ConeGeometry(Math.max(spec.w, spec.d) * 0.78, 2.6, 4),
+                new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.6, 4),
                 new THREE.MeshStandardMaterial({ color: '#6a3f32', roughness: 0.78 })
             );
-            roof.position.y = h + 1.2;
+            roof.position.set(ox, h + 1.2, oz);
             roof.rotation.y = Math.PI / 4;
-            roof.scale.set(spec.w / Math.max(spec.w, spec.d), 1, spec.d / Math.max(spec.w, spec.d));
+            roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
             roof.castShadow = true;
             group.add(roof);
         } else {
             const slab = new THREE.Mesh(
-                new THREE.BoxGeometry(spec.w + 0.5, 0.28, spec.d + 0.5),
+                new THREE.BoxGeometry(w + 0.5, 0.28, d + 0.5),
                 new THREE.MeshStandardMaterial({ color: '#4d4740', roughness: 0.84 })
             );
-            slab.position.y = h + 0.12;
+            slab.position.set(ox, h + 0.12, oz);
             slab.castShadow = true;
             group.add(slab);
         }
@@ -1193,8 +1208,27 @@ export class CityView {
             new THREE.BoxGeometry(0.9, 1.9, 0.08),
             new THREE.MeshStandardMaterial({ color: '#3d2a22', roughness: 0.7 })
         );
-        door.position.set(0, 0.95, spec.d / 2 + 0.05);
+        door.position.set(ox, 0.95, oz + d / 2 + 0.05);
         group.add(door);
+        this._addPlayerFrame(group, built.bars, ox, oz);
+    }
+
+    _addPlayerFrame(group, bars, ox = 0, oz = 0) {
+        if (!bars?.length) return;
+        const mat = new THREE.MeshStandardMaterial({ color: '#3b3f46', roughness: 0.48, metalness: 0.28 });
+        const up = new THREE.Vector3(0, 0, 1);
+        for (const bar of bars) {
+            const dx = bar.bx - bar.ax;
+            const dy = bar.by - bar.ay;
+            const dz = bar.bz - bar.az;
+            const len = Math.hypot(dx, dy, dz);
+            if (len < 0.18) continue;
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, len), mat);
+            mesh.position.set((bar.ax + bar.bx) / 2 + ox, (bar.ay + bar.by) / 2, (bar.az + bar.bz) / 2 + oz);
+            mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(dx, dy, dz).normalize());
+            mesh.castShadow = true;
+            group.add(mesh);
+        }
     }
 
     _addPlotSign(group, site, finished) {

@@ -7,6 +7,16 @@ import { LEVELS } from './levels.js';
 
 export const STARTING_CASH = 2500000;
 export const FLOOR_HEIGHT = 3.2;
+/** Andel av försäljningsvärdet som hyra ger per sekund i staden. */
+export const RENT_RATE = 0.0004;
+export const STRUCTURE_SNAPSHOT_LIMIT = 72;
+
+export const USE_CITY_KIND = {
+    villa: 'plaster',
+    apartments: 'brick',
+    office: 'glass',
+    shopping: 'concrete'
+};
 
 export const USES = {
     villa: {
@@ -253,7 +263,186 @@ export function createCompany() {
         ownedPlotIds: [],
         completed: [],
         agreements: [],
+        projects: {},
+        rentBank: 0,
         active: null
+    };
+}
+
+function blankProject(plotId) {
+    return {
+        plotId,
+        useId: null,
+        daysUsed: 0,
+        orderedMaterials: [],
+        structureCost: 0
+    };
+}
+
+function ensureProjects(company) {
+    if (!company.projects || typeof company.projects !== 'object' || Array.isArray(company.projects)) {
+        company.projects = {};
+    }
+    return company.projects;
+}
+
+export function isProjectStarted(project) {
+    return !!(project?.useId || (project?.orderedMaterials || []).length);
+}
+
+export function persistActive(company) {
+    if (!company?.active?.plotId) return;
+    ensureProjects(company)[company.active.plotId] = company.active;
+}
+
+export function rentPerSecond(use, areaM2) {
+    return Math.max(0, (areaM2 || 0) * (use?.incomePerM2 || 0) * RENT_RATE);
+}
+
+export function portfolioRentPerSecond(company) {
+    return (company?.completed || []).reduce((sum, item) => sum + (Number(item.rentPerSecond) || 0), 0);
+}
+
+export function collectRent(company, dt) {
+    if (!company || !(dt > 0)) return 0;
+    let rate = 0;
+    for (const item of company.completed || []) {
+        const rent = Number(item.rentPerSecond) || 0;
+        rate += rent;
+        item.collectedRent = (item.collectedRent || 0) + rent * dt;
+    }
+    company.rentBank = (company.rentBank || 0) + rate * dt;
+    const payout = Math.floor(company.rentBank);
+    if (payout > 0) {
+        company.cash += payout;
+        company.rentBank -= payout;
+    }
+    return payout;
+}
+
+function roundCoord(value) {
+    return Math.round((Number(value) || 0) * 10) / 10;
+}
+
+export function structureSnapshot(members, limit = STRUCTURE_SNAPSHOT_LIMIT) {
+    const bars = [];
+    for (const member of members || []) {
+        if (member.isBroken) continue;
+        const a = member.nodeA;
+        const b = member.nodeB;
+        if (!a || !b) continue;
+        const ax = a.initialX ?? a.x;
+        const ay = a.initialY ?? a.y;
+        const az = a.initialZ ?? a.z ?? 0;
+        const bx = b.initialX ?? b.x;
+        const by = b.initialY ?? b.y;
+        const bz = b.initialZ ?? b.z ?? 0;
+        if (![ax, ay, az, bx, by, bz].every(Number.isFinite)) continue;
+        bars.push({
+            ax: roundCoord(ax),
+            ay: roundCoord(ay),
+            az: roundCoord(az),
+            bx: roundCoord(bx),
+            by: roundCoord(by),
+            bz: roundCoord(bz),
+            materialKey: member.materialKey || 'wood'
+        });
+        if (bars.length >= limit) break;
+    }
+    return bars;
+}
+
+export function structureBounds(bars) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const bar of bars || []) {
+        for (const x of [bar.ax, bar.bx]) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+        }
+        for (const z of [bar.az, bar.bz]) {
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+        }
+        for (const y of [bar.ay, bar.by]) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(minZ)) {
+        return { width: 0, depth: 0, height: 0, cx: 0, cz: 0, minY: 0 };
+    }
+    return {
+        width: Math.max(0, maxX - minX),
+        depth: Math.max(0, maxZ - minZ),
+        height: Math.max(0, maxY - minY),
+        cx: (minX + maxX) / 2,
+        cz: (minZ + maxZ) / 2,
+        minY: minY
+    };
+}
+
+export function structureGroundY(bars) {
+    let minY = Infinity;
+    for (const bar of bars || []) {
+        if (String(bar.materialKey || '').startsWith('pile')) continue;
+        minY = Math.min(minY, bar.ay, bar.by);
+    }
+    return Number.isFinite(minY) ? minY : 0;
+}
+
+export function playerBuildingSpec(completion, site) {
+    const pad = site?.site === 'demolished'
+        ? { maxW: 7.2, maxD: 6.4 }
+        : { maxW: 16, maxD: 12 };
+    const floors = Math.max(1, completion?.floors || 2);
+    const kind = USE_CITY_KIND[completion?.useId] || 'plaster';
+    const bounds = structureBounds(completion?.structure);
+    const groundY = structureGroundY(completion?.structure);
+    const fromArea = Math.sqrt(Math.max(12, (completion?.area || 40) / floors));
+    let width = bounds.width || fromArea;
+    let depth = bounds.depth || fromArea * 0.72;
+    const scale = Math.min(1, pad.maxW / Math.max(width, 0.8), pad.maxD / Math.max(depth, 0.8));
+    width = Math.max(3.2, width * scale);
+    depth = Math.max(2.8, depth * scale);
+    const bars = (completion?.structure || []).map((bar) => ({
+        ax: (bar.ax - bounds.cx) * scale,
+        ay: (bar.ay - groundY) * scale,
+        az: (bar.az - bounds.cz) * scale,
+        bx: (bar.bx - bounds.cx) * scale,
+        by: (bar.by - groundY) * scale,
+        bz: (bar.bz - bounds.cz) * scale,
+        materialKey: bar.materialKey
+    }));
+    return { floors, kind, width, depth, bars, scale };
+}
+
+export function normalizeCompletedItem(item) {
+    if (!item?.plotId) return item;
+    const plot = plotById(item.plotId);
+    const use = useById(item.useId);
+    const area = Number(item.area);
+    const floors = Number(item.floors);
+    const resolvedArea = Number.isFinite(area) && area > 0
+        ? area
+        : Math.round((plot?.areaM2 || 0) * 0.45);
+    const resolvedFloors = Number.isFinite(floors) && floors > 0
+        ? floors
+        : (use?.minFloors || 1);
+    const rent = Number(item.rentPerSecond);
+    return {
+        plotId: item.plotId,
+        useId: item.useId,
+        profit: item.profit,
+        area: resolvedArea,
+        floors: resolvedFloors,
+        rentPerSecond: Number.isFinite(rent) && rent > 0 ? rent : rentPerSecond(use, resolvedArea),
+        structure: Array.isArray(item.structure) ? item.structure : [],
+        collectedRent: Number(item.collectedRent) || 0
     };
 }
 
@@ -303,9 +492,6 @@ export function canBuyPlot(company, plot) {
     if (company.ownedPlotIds.includes(plot.id)) {
         return { ok: false, reason: 'Tomten är redan köpt.' };
     }
-    if (company.active && company.active.plotId !== plot.id) {
-        return { ok: false, reason: 'Avsluta det pågående projektet först.' };
-    }
     const agreementCost = needsAgreement(plot) && !hasAgreement(company, plot.id)
         ? (plot.agreement?.cost || 0)
         : 0;
@@ -329,18 +515,13 @@ export function resumePlot(company, plotId) {
     if (!company.ownedPlotIds.includes(plot.id)) {
         return { ok: false, reason: 'Tomten är inte köpt.' };
     }
-    if (company.active && company.active.plotId !== plot.id) {
-        return { ok: false, reason: 'Avsluta det pågående projektet först.' };
+    if (company.active && company.active.plotId !== plot.id && isProjectStarted(company.active)) {
+        return { ok: false, reason: 'Avsluta det pågående bygget först.' };
     }
-    if (!company.active || company.active.plotId !== plot.id) {
-        company.active = {
-            plotId: plot.id,
-            useId: null,
-            daysUsed: 0,
-            orderedMaterials: [],
-            structureCost: 0
-        };
-    }
+    const projects = ensureProjects(company);
+    if (company.active && company.active.plotId !== plot.id) persistActive(company);
+    if (!projects[plot.id]) projects[plot.id] = blankProject(plot.id);
+    company.active = projects[plot.id];
     return { ok: true, plot, cash: company.cash };
 }
 
@@ -350,14 +531,14 @@ export function buyPlot(company, plotId) {
     if (!check.ok) return check;
     company.cash -= plot.price;
     company.ownedPlotIds.push(plot.id);
-    company.active = {
-        plotId: plot.id,
-        useId: null,
-        daysUsed: 0,
-        orderedMaterials: [],
-        structureCost: 0
-    };
-    return { ok: true, plot, cash: company.cash };
+    const projects = ensureProjects(company);
+    if (!projects[plot.id]) projects[plot.id] = blankProject(plot.id);
+    const canOpen = !company.active || !isProjectStarted(company.active);
+    if (canOpen) {
+        if (company.active && company.active.plotId !== plot.id) persistActive(company);
+        company.active = projects[plot.id];
+    }
+    return { ok: true, plot, cash: company.cash, opened: canOpen };
 }
 
 export function chooseUse(company, useId) {
@@ -377,6 +558,7 @@ export function chooseUse(company, useId) {
     project.useId = use.id;
     project.orderedMaterials = [];
     project.daysUsed = needsAgreement(plot) ? (plot.agreement?.days || 0) : 0;
+    persistActive(company);
     return { ok: true, use, plot };
 }
 
@@ -389,6 +571,7 @@ export function orderMaterial(company, materialKey) {
     if (project.orderedMaterials.includes(materialKey)) return { ok: true, already: true, daysUsed: project.daysUsed };
     project.orderedMaterials.push(materialKey);
     project.daysUsed += plot.materialLeadDays;
+    persistActive(company);
     return { ok: true, daysUsed: project.daysUsed, leadDays: plot.materialLeadDays };
 }
 
@@ -565,7 +748,8 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
     const overrun = projectHit ? Math.round(siteCost * 0.14) : 0;
     const accident = rng() < plot.accidentRisk;
     const structuralOk = (stats?.brokenMembersCount || 0) === 0 && (stats?.maxStressRatio || 0) <= 0.9;
-    const income = check.ok && structuralOk && !accident ? Math.round(area * use.incomePerM2) : 0;
+    const income = 0;
+    const rent = check.ok && structuralOk && !accident ? rentPerSecond(use, area) : 0;
     const totalCost = Math.round((structureCost || 0) + siteCost + delayCost + overrun);
     return {
         ok: check.ok && structuralOk && !accident && lateDays <= 8,
@@ -585,6 +769,8 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
         lateDays,
         accident,
         income,
+        rentPerSecond: rent,
+        structure: structureSnapshot(members),
         profit: income - totalCost,
         totalCost
     };

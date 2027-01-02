@@ -18,6 +18,7 @@ import { Measurement } from './measure.js';
 import { buildPlot, createWorld } from './world.js';
 import { bindDriveKeys, createImpactSound } from './controls.js';
 import { driveEnv } from './vehicle.js';
+import { updateStreetLife } from './life/index.js';
 
 function label(text) {
     const canvas = document.createElement('canvas');
@@ -131,6 +132,7 @@ export class NewCityView {
         const m = this.measure;
         const state = m ? m.pose(dt) : carState;
         this.syncCar(state, dt);
+        updateStreetLife(this, state, dt, completed);
         for (const s of this.labels) {
             const d = Math.hypot(s.position.x - state.x, s.position.z - state.z);
             s.visible = d < 220;

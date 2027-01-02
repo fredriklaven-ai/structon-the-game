@@ -70,6 +70,7 @@ Staden ritas av modulerna i `js/game/city-render/`: himmel och ljus, PBR-materia
 - **Ny stad i verklig skala**: `?stad=ny` öppnar City med vägar till alla sex tomter. Kartdatan ligger i `js/game/new-city/map-data.js`, och `placeFor()` i `map.js` slår upp manusets `plotId` och `landmarkId`. `?stad=ny&mat=1` kör mätsträckan start → Centralplan → Hamnläget → Cityläget och sammanfattar ritanrop och trianglar.
 - **Körning i nya staden**: S bromsar och backar sedan, mellanslag är handbroms och R ställer bilen i närmaste körfält och C växlar till en högre kamera.
 - **Kvarter i nya staden**: `js/game/new-city/blocks.js` delar kvarteren i 60 hus som byggs med fasaderna i `city-render`. Centralstationen, Centralplan, slottet och Cityläget finns i `new-city/landmarks.js`.
+- **Trafik och gående i nya staden**: `js/game/new-city/life/` sköter trafik med signaler och buss, gående och automatisk inbromsning. Antalet följer grafiknivån och ljusläget. `?stad=ny&liv=av` stänger av gatulivet.
 
 Renderingen är oberoende av kartan. `legacy.js` och `legacy-map.js` kopplar in den nuvarande staden. En ny karta använder `CityRenderer` direkt:
 

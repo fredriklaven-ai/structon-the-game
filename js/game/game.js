@@ -31,6 +31,7 @@ import {
     plotSite,
     stepCar
 } from './city.js';
+import { drawPlotMap, plotMapEntries } from './plot-map.js';
 import {
     PLOTS,
     createCompany,
@@ -83,6 +84,7 @@ export class StructonGame {
         this.cityView = this.view3d ? new CityView(this.view3d.renderer) : null;
         this.driveKeys = { forward: false, back: false, left: false, right: false, brake: false };
         this.nearbyPlotId = null;
+        this.plotMapOpen = false;
         this.sandboxLive = false;
         this.rentSaveTimer = 0;
 
@@ -506,6 +508,50 @@ export class StructonGame {
         if (driveHud) driveHud.style.display = driving ? 'flex' : 'none';
         if (buildControls) buildControls.style.display = driving ? 'none' : 'flex';
         document.body.classList.toggle('drive-mode', driving);
+        if (!driving) this.setPlotMapOpen(false);
+    }
+
+    setPlotMapOpen(open) {
+        this.plotMapOpen = !!open && this.gameState === 'drive';
+        const panel = document.getElementById('plot-map');
+        const button = document.getElementById('drive-map-btn');
+        if (panel) panel.hidden = !this.plotMapOpen;
+        if (button) button.innerText = this.plotMapOpen ? 'Stäng karta' : 'Karta';
+        document.body.classList.toggle('plot-map-open', this.plotMapOpen);
+        this.syncDriveOverlaySpace();
+        if (this.plotMapOpen) this.renderPlotMap();
+    }
+
+    syncDriveOverlaySpace() {
+        const hud = document.getElementById('drive-hud');
+        if (!this.plotMapOpen || !hud || hud.style.display === 'none') {
+            document.documentElement.style.removeProperty('--drive-hud-space');
+            document.documentElement.style.removeProperty('--drive-toast-space');
+            return;
+        }
+        const top = hud.getBoundingClientRect().top;
+        const space = Math.max(120, Math.ceil(window.innerHeight - top + 10));
+        document.documentElement.style.setProperty('--drive-hud-space', `${space}px`);
+        const toast = document.getElementById('toast');
+        const toastSpace = toast?.classList.contains('show')
+            ? Math.ceil(toast.getBoundingClientRect().height + 16)
+            : 0;
+        document.documentElement.style.setProperty('--drive-toast-space', `${toastSpace}px`);
+    }
+
+    togglePlotMap() {
+        if (this.gameState !== 'drive') return;
+        this.setPlotMapOpen(!this.plotMapOpen);
+    }
+
+    renderPlotMap() {
+        if (!this.plotMapOpen) return;
+        drawPlotMap(document.getElementById('plot-map-canvas'), this.company);
+        const legend = document.getElementById('plot-map-legend');
+        if (!legend) return;
+        legend.innerHTML = plotMapEntries(this.company).map((entry) => (
+            `<li><span>${entry.name}</span><span class="${entry.status}">${entry.label}</span></li>`
+        )).join('');
     }
 
     updateDrive(dt) {
@@ -572,6 +618,8 @@ export class StructonGame {
         if (levelNameEl) levelNameEl.innerText = 'Staden';
         const budgetEl = document.getElementById('hud-budget');
         if (budgetEl) budgetEl.innerText = `${this.company.cash.toLocaleString('sv-SE')} kr`;
+        this.renderPlotMap();
+        this.syncDriveOverlaySpace();
     }
 
     openNearbyPlot() {
@@ -1601,9 +1649,11 @@ export class StructonGame {
         if (!toast) return;
         toast.innerText = message;
         toast.classList.add('show');
+        this.syncDriveOverlaySpace();
         clearTimeout(this.toastTimeout);
         this.toastTimeout = setTimeout(() => {
             toast.classList.remove('show');
+            this.syncDriveOverlaySpace();
         }, 2800);
     }
 
@@ -1688,6 +1738,9 @@ export class StructonGame {
         }
 
         document.getElementById('drive-plot-btn')?.addEventListener('click', () => this.openNearbyPlot());
+        document.getElementById('drive-map-btn')?.addEventListener('click', () => this.togglePlotMap());
+        document.getElementById('plot-map-close')?.addEventListener('click', () => this.setPlotMapOpen(false));
+        window.addEventListener('resize', () => this.syncDriveOverlaySpace());
         document.querySelectorAll('[data-drive]').forEach((btn) => {
             const set = (down) => this.ui.setDriveKey(
                 btn.dataset.drive === 'forward' ? 'w'

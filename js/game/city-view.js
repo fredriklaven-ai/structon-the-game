@@ -10,7 +10,7 @@ import { NewCityView } from './new-city/view.js';
 import * as THREE from 'three';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
 import { MATERIALS } from '../engine/materials.js';
-import { frameFloorLevels, playerBuildingSpec, structureBounds } from './development.js';
+import { frameCladdingSpec, frameFloorLevels, playerBuildingSpec, structureBounds } from './development.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -574,7 +574,7 @@ export class CityView {
     _addFinishedHouse(group, site, completion, id) {
         const built = playerBuildingSpec(completion, site);
         if (built.fromFrame) {
-            this._addFrameHouse(group, site, built);
+            this._addFrameHouse(group, site, built, completion);
             return;
         }
         const fallback = this._finishedHouseSpec(completion?.useId || 'villa', site);
@@ -650,7 +650,7 @@ export class CityView {
         this._addPlayerFrame(group, built.bars, ox, oz);
     }
 
-    _addFrameHouse(group, site, built) {
+    _addFrameHouse(group, site, built, completion) {
         const point = plotBuildingPoint(site);
         const ox = point ? point.x - site.x : 0;
         const oz = point ? point.z - site.z : 0;
@@ -675,6 +675,72 @@ export class CityView {
             group.add(slab);
         }
         this._addPlayerFrame(group, built.bars, ox, oz);
+        this._addFrameCladding(group, built, completion, ox, oz);
+    }
+
+    _addFrameCladding(group, built, completion, ox, oz) {
+        const clad = frameCladdingSpec(built, completion?.useId || 'villa');
+        if (!clad) return;
+        // Stommens mittlinjer ger måtten. Skalet måste täcka pelarnas tjocklek,
+        // annars syns den gula stommen utanpå fasaden.
+        const shell = 0.42;
+        const wallW = clad.width + shell;
+        const wallD = clad.depth + shell;
+        const wallH = clad.height + 0.16;
+        const map = finishedFacadeTexture(clad.kind, clad.floors, Math.round(clad.width * 10 + clad.floors));
+        const body = new THREE.Mesh(
+            new THREE.BoxGeometry(wallW, wallH, wallD),
+            new THREE.MeshStandardMaterial({
+                map,
+                color: '#ffffff',
+                roughness: clad.kind === 'glass' ? 0.28 : 0.74,
+                metalness: clad.kind === 'glass' ? 0.22 : 0.04
+            })
+        );
+        body.position.set(ox, wallH / 2, oz);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        body.userData.frameFacade = true;
+        group.add(body);
+
+        const plinth = new THREE.Mesh(
+            new THREE.BoxGeometry(wallW + 0.16, 0.36, wallD + 0.16),
+            new THREE.MeshStandardMaterial({ color: '#6d675f', roughness: 0.88 })
+        );
+        plinth.position.set(ox, 0.18, oz);
+        plinth.castShadow = true;
+        plinth.userData.frameFacade = true;
+        group.add(plinth);
+
+        if (clad.pitched) {
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(Math.max(wallW, wallD) * 0.82, 2.4, 4),
+                new THREE.MeshStandardMaterial({ color: '#6a3f32', roughness: 0.78 })
+            );
+            roof.position.set(ox, wallH + 1.1, oz);
+            roof.rotation.y = Math.PI / 4;
+            roof.scale.set(wallW / Math.max(wallW, wallD), 1, wallD / Math.max(wallW, wallD));
+            roof.castShadow = true;
+            roof.userData.frameRoof = true;
+            group.add(roof);
+        } else {
+            const roof = new THREE.Mesh(
+                new THREE.BoxGeometry(wallW + 0.28, 0.24, wallD + 0.28),
+                new THREE.MeshStandardMaterial({ color: '#4d4740', roughness: 0.84 })
+            );
+            roof.position.set(ox, wallH + 0.1, oz);
+            roof.castShadow = true;
+            roof.userData.frameRoof = true;
+            group.add(roof);
+        }
+
+        const door = new THREE.Mesh(
+            new THREE.BoxGeometry(0.85, 1.85, 0.08),
+            new THREE.MeshStandardMaterial({ color: '#3d2a22', roughness: 0.7 })
+        );
+        door.position.set(ox, 0.95, oz + wallD / 2 + 0.03);
+        door.userData.frameFacade = true;
+        group.add(door);
     }
 
     _addPlayerFrame(group, bars, ox = 0, oz = 0) {

@@ -29,6 +29,7 @@ import {
     frameHeight,
     frameColumnSpacing,
     frameFloorLevels,
+    frameCladdingSpec,
     playerBuildingSpec,
     normalizeCompletedItem,
     isProjectStarted
@@ -386,6 +387,33 @@ test('smal stomme får inte bredare bjälklag än de resta medlemmarna', () => {
     assert.equal(spec.depth, 0.8);
     const barDepth = Math.max(...spec.bars.flatMap((bar) => [bar.az, bar.bz])) - Math.min(...spec.bars.flatMap((bar) => [bar.az, bar.bz]));
     assert.equal(spec.depth, barDepth);
+});
+
+test('fasaden på en klar tomt följer den sparade stommen', () => {
+    const structure = [
+        { ax: -2, ay: 0, az: 0, bx: -2, by: 6.4, bz: 0, materialKey: 'column_wood' },
+        { ax: 2, ay: 0, az: 0, bx: 2, by: 6.4, bz: 0, materialKey: 'column_wood' },
+        { ax: -2, ay: 0, az: 4, bx: -2, by: 6.4, bz: 4, materialKey: 'column_wood' },
+        { ax: 2, ay: 0, az: 4, bx: 2, by: 6.4, bz: 4, materialKey: 'column_wood' },
+        { ax: -2, ay: 3.2, az: 0, bx: 2, by: 3.2, bz: 0, materialKey: 'wood' },
+        { ax: -2, ay: 3.2, az: 0, bx: -2, by: 3.2, bz: 4, materialKey: 'wood' },
+        { ax: -2, ay: 6.4, az: 0, bx: 2, by: 6.4, bz: 0, materialKey: 'wood' },
+        { ax: -2, ay: 6.4, az: 0, bx: -2, by: 6.4, bz: 4, materialKey: 'wood' },
+        { ax: 2, ay: 6.4, az: 0, bx: 2, by: 6.4, bz: 4, materialKey: 'wood' },
+        { ax: -2, ay: 6.4, az: 4, bx: 2, by: 6.4, bz: 4, materialKey: 'wood' }
+    ];
+    const spec = playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure }, { site: 'exploatering' });
+    const clad = frameCladdingSpec(spec, 'villa');
+    assert.equal(spec.fromFrame, true);
+    assert.equal(clad.width, spec.width);
+    assert.equal(clad.depth, spec.depth);
+    assert.equal(clad.height, spec.height);
+    assert.equal(clad.pitched, true);
+    assert.ok(clad.floors >= 2);
+    const office = frameCladdingSpec(playerBuildingSpec({ useId: 'office', floors: 4, area: 80, structure }, { site: 'exploatering' }), 'office');
+    assert.equal(office.pitched, false);
+    assert.equal(office.kind, 'glass');
+    assert.equal(frameCladdingSpec(playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure: [] }, { site: 'exploatering' }), 'villa'), null);
 });
 
 test('pålad stomme lyfts inte ovanför fasaden', () => {

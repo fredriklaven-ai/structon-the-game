@@ -160,7 +160,9 @@ function leaves(count) {
             float a = t * 3.0 + iSeed.y * 20.0;
             vec3 q = vec3(position.x * cos(a), position.x * sin(a), position.y + position.x * 0.3 * sin(a * 0.7));
             vLeaf = iSeed.x;
-            transformed = p + q * step(iSeed.w, uAmount);
+            // Löv nära kameran och vid lådans kant krymper bort.
+            float d = length(p - uEye);
+            transformed = p + q * step(iSeed.w, uAmount) * smoothstep(5.0, 9.0, d) * (1.0 - smoothstep(16.0, 22.0, d));
         }`,
         pars: 'varying float vLeaf;',
         color: 'diffuseColor.rgb = mix(vec3(0.45, 0.24, 0.04), vec3(0.3, 0.12, 0.03), vLeaf);',
@@ -200,7 +202,7 @@ export class Backdrop {
         this.gulls.count = low ? Math.ceil(this.gullCount / 2) : this.gullCount;
         this.gulls.visible = mood.rain < 0.5;
         this.leaves.mesh.count = low ? 50 : 120;
-        this.leaves.uniforms.uEye.value.set(eye.x, 0, eye.z);
+        this.leaves.uniforms.uEye.value.set(eye.x, eye.y || 0, eye.z);
         // Löv i luften där det finns lövträd.
         const leafy = (eye.x > -110 && eye.x < 330 && eye.z > -10 && eye.z < 300) || eye.z < -210;
         this.leaves.uniforms.uAmount.value = leafy ? (mood.rain > 0.5 ? 0.3 : 1) : 0;

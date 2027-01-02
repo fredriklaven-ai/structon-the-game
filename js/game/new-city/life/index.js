@@ -80,7 +80,7 @@ export class StreetLife {
         const q = this.gfx.quality, mood = this.gfx.mood, cam = this.gfx.camera;
         cam.getWorldDirection(dir);
         const l = Math.hypot(dir.x, dir.z) || 1;
-        Object.assign(this.eye, { x: cam.position.x, z: cam.position.z * this.gfx.flip, fx: dir.x / l, fz: (dir.z * this.gfx.flip) / l });
+        Object.assign(this.eye, { x: cam.position.x, y: cam.position.y, z: cam.position.z * this.gfx.flip, fx: dir.x / l, fz: (dir.z * this.gfx.flip) / l });
         this.traffic.max = q.vehicles;
         this.traffic.share = trafficShare(mood);
         this.people.max = q.pedestrians;

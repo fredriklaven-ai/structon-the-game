@@ -206,23 +206,23 @@ export class StreetSound {
         // Sänk ljudet medan en scen eller telefonen är öppen.
         const level = duck ? 0.3 : 0.8;
         if (level !== this.level) { this.level = level; set(this.bus.gain, level, 0.3); }
-        set(b.city.g, mix.city * 0.5);
+        set(b.city.g, mix.city * 0.3);
         set(b.crowd.g, mix.city * 0.025);
-        set(b.harbour.g, mix.harbour * 0.35);
-        set(b.water.g, mix.water * 0.07);
-        set(b.forest.g, mix.forest * 0.09);
+        set(b.harbour.g, mix.harbour * 0.6);
+        set(b.water.g, mix.water * 0.12);
+        set(b.forest.g, mix.forest * 0.12);
         set(b.wind.g, mix.wind * 0.25);
         set(b.rain.g, mix.rain * 0.035);
         set(b.drops.g, mix.rain * 0.16);
-        set(b.roll.g, mix.roll * 0.22, 0.1);
+        set(b.roll.g, mix.roll * 0.4, 0.1);
         set(b.roll.f, 250 + mix.roll * 500, 0.1);
-        set(b.hiss.g, mix.hiss * 0.06, 0.1);
+        set(b.hiss.g, mix.hiss * 0.08, 0.1);
         set(b.skid.g, mix.skid * 0.12, 0.05);
         set(b.traffic.g, mix.traffic * 0.3, 0.3);
         set(b.train.g, mix.train * 0.6, 0.4);
         for (const { o, k } of this.oscs) set(o.frequency, e.hz * k, 0.08);
         set(this.motorFilter.frequency, 160 + e.rpm * 0.08 + e.load * 250, 0.1);
-        set(this.motor.gain, e.level * 0.07, 0.1);
+        set(this.motor.gain, e.level * 0.1, 0.1);
 
         this.clock += dt;
         const due = (key, level, gap) => {

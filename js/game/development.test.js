@@ -25,6 +25,8 @@ import {
     portfolioRentPerSecond,
     structureSnapshot,
     structureGroundY,
+    frameHeight,
+    frameColumnSpacing,
     playerBuildingSpec,
     normalizeCompletedItem,
     isProjectStarted
@@ -289,6 +291,54 @@ test('stommen sparas och skalas till stadstomten', () => {
     const office = playerBuildingSpec({ useId: 'office', floors: 5, area: 200, structure: [] }, { site: 'exploatering' });
     assert.equal(office.kind, 'glass');
     assert.ok(office.width >= 3.2);
+});
+
+test('stadshuset följer den resta stommens höjd, djup och pelaravstånd', () => {
+    const low = [];
+    const high = [];
+    const addBox = (bars, spacing, depth, floors) => {
+        const xs = [-spacing / 2, spacing / 2];
+        const zs = [0, depth];
+        for (const x of xs) {
+            for (const z of zs) {
+                for (let floor = 0; floor < floors; floor++) {
+                    bars.push({
+                        materialKey: 'column_wood',
+                        nodeA: { x, y: floor * 3.2, z },
+                        nodeB: { x, y: (floor + 1) * 3.2, z }
+                    });
+                }
+            }
+        }
+        for (let floor = 0; floor <= floors; floor++) {
+            const y = floor * 3.2;
+            for (const z of zs) {
+                bars.push({ materialKey: 'wood', nodeA: { x: xs[0], y, z }, nodeB: { x: xs[1], y, z } });
+            }
+            for (const x of xs) {
+                bars.push({ materialKey: 'wood', nodeA: { x, y, z: zs[0] }, nodeB: { x, y, z: zs[1] } });
+            }
+        }
+    };
+    addBox(low, 4, 4, 2);
+    addBox(high, 6, 5.5, 3);
+    const lowSnap = structureSnapshot(low);
+    const highSnap = structureSnapshot(high);
+    assert.equal(frameHeight(lowSnap), 6.4);
+    assert.equal(frameHeight(highSnap), 9.6);
+    assert.equal(frameColumnSpacing(lowSnap), 4);
+    assert.equal(frameColumnSpacing(highSnap), 5.5);
+    const lowSpec = playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure: lowSnap }, { site: 'exploatering' });
+    const highSpec = playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure: highSnap }, { site: 'exploatering' });
+    assert.equal(lowSpec.fromFrame, true);
+    assert.equal(highSpec.fromFrame, true);
+    assert.ok(highSpec.height > lowSpec.height + 2);
+    assert.ok(highSpec.depth > lowSpec.depth + 1);
+    assert.ok(highSpec.spacing > lowSpec.spacing + 1);
+    assert.equal(lowSpec.bars.length, lowSnap.length);
+    assert.equal(highSpec.bars.length, highSnap.length);
+    const generic = playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure: [] }, { site: 'exploatering' });
+    assert.equal(generic.fromFrame, false);
 });
 
 test('pålad stomme lyfts inte ovanför fasaden', () => {

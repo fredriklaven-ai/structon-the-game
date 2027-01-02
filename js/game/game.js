@@ -518,7 +518,25 @@ export class StructonGame {
         if (panel) panel.hidden = !this.plotMapOpen;
         if (button) button.innerText = this.plotMapOpen ? 'Stäng karta' : 'Karta';
         document.body.classList.toggle('plot-map-open', this.plotMapOpen);
+        this.syncDriveOverlaySpace();
         if (this.plotMapOpen) this.renderPlotMap();
+    }
+
+    syncDriveOverlaySpace() {
+        const hud = document.getElementById('drive-hud');
+        if (!this.plotMapOpen || !hud || hud.style.display === 'none') {
+            document.documentElement.style.removeProperty('--drive-hud-space');
+            document.documentElement.style.removeProperty('--drive-toast-space');
+            return;
+        }
+        const top = hud.getBoundingClientRect().top;
+        const space = Math.max(120, Math.ceil(window.innerHeight - top + 10));
+        document.documentElement.style.setProperty('--drive-hud-space', `${space}px`);
+        const toast = document.getElementById('toast');
+        const toastSpace = toast?.classList.contains('show')
+            ? Math.ceil(toast.getBoundingClientRect().height + 16)
+            : 0;
+        document.documentElement.style.setProperty('--drive-toast-space', `${toastSpace}px`);
     }
 
     togglePlotMap() {
@@ -601,6 +619,7 @@ export class StructonGame {
         const budgetEl = document.getElementById('hud-budget');
         if (budgetEl) budgetEl.innerText = `${this.company.cash.toLocaleString('sv-SE')} kr`;
         this.renderPlotMap();
+        this.syncDriveOverlaySpace();
     }
 
     openNearbyPlot() {
@@ -1630,9 +1649,11 @@ export class StructonGame {
         if (!toast) return;
         toast.innerText = message;
         toast.classList.add('show');
+        this.syncDriveOverlaySpace();
         clearTimeout(this.toastTimeout);
         this.toastTimeout = setTimeout(() => {
             toast.classList.remove('show');
+            this.syncDriveOverlaySpace();
         }, 2800);
     }
 
@@ -1719,6 +1740,7 @@ export class StructonGame {
         document.getElementById('drive-plot-btn')?.addEventListener('click', () => this.openNearbyPlot());
         document.getElementById('drive-map-btn')?.addEventListener('click', () => this.togglePlotMap());
         document.getElementById('plot-map-close')?.addEventListener('click', () => this.setPlotMapOpen(false));
+        window.addEventListener('resize', () => this.syncDriveOverlaySpace());
         document.querySelectorAll('[data-drive]').forEach((btn) => {
             const set = (down) => this.ui.setDriveKey(
                 btn.dataset.drive === 'forward' ? 'w'

@@ -829,6 +829,7 @@ body.drive-mode #btn-clear {
     display: flex;
     flex-direction: column;
     gap: 3px;
+    flex: 0 0 auto;
     max-height: 148px;
     overflow: auto;
     font-size: 12px;
@@ -1427,9 +1428,15 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 @media (max-width: 640px) and (min-height: 421px) {
+    body.plot-map-open .plot-map {
+        max-height: calc(100dvh - 78px - var(--drive-hud-space, 180px) - var(--drive-toast-space, 0px));
+    }
     body.plot-map-open .toast {
         top: auto;
-        bottom: 168px;
+        bottom: var(--drive-hud-space, 180px);
+        max-width: calc(100vw - 24px);
+        white-space: normal;
+        text-align: center;
     }
 }
 

@@ -166,6 +166,69 @@ body, html {
     color: #7DD3FC !important;
 }
 
+.build-guide {
+    position: absolute;
+    left: 72px;
+    bottom: 96px;
+    width: min(430px, calc(100vw - 96px));
+    z-index: 11;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px 8px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.build-guide[hidden] {
+    display: none !important;
+}
+
+.build-guide strong {
+    font-size: 15px;
+    color: #F8FAFC;
+}
+
+.build-guide p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: #E2E8F0;
+}
+
+.build-guide ol {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.build-guide li {
+    font-size: 11px;
+    line-height: 1.3;
+    color: #BAE6FD;
+}
+
+.build-guide.ready {
+    border-color: rgba(52, 211, 153, 0.7);
+}
+
+.tool-btn.guide-next {
+    outline: 2px solid #7DD3FC;
+    outline-offset: 1px;
+}
+
+.mat-card.guide-next {
+    outline: 2px solid #FBBF24;
+    outline-offset: 1px;
+}
+
 .hud-stats {
     display: flex;
     align-items: center;
@@ -231,6 +294,7 @@ body.drive-mode .depth-cluster,
 body.drive-mode .toolbox,
 body.drive-mode .bottom-dock,
 body.drive-mode .brief-panel,
+body.drive-mode .build-guide,
 body.drive-mode #btn-heatmap,
 body.drive-mode #btn-undo,
 body.drive-mode #btn-clear {
@@ -1303,6 +1367,8 @@ input[type="range"]::-webkit-slider-thumb {
     .stat-val { font-size: 11px; }
     .toolbox { left: 8px; }
     .brief-panel { left: auto; right: 10px; max-width: min(320px, calc(100vw - 70px)); }
+    .build-guide { left: 54px; bottom: 84px; width: min(360px, calc(100vw - 66px)); }
+    .build-guide li { font-size: 10px; }
     .camera-hint { display: none; }
     .tool-btn { width: 38px; height: 38px; font-size: 15px; }
     .bottom-dock { bottom: max(8px, env(safe-area-inset-bottom)); left: 6px; right: 6px; }

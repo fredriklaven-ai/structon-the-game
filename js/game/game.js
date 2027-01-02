@@ -13,6 +13,7 @@ import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
 import { View3D } from './view3d.js';
 import { CityView } from './city-view.js';
 import { byggherreBrief } from './coords3d.js';
+import { buildGuide } from './build-guide.js';
 import {
     createCar,
     driveInputFromKeys,
@@ -456,6 +457,8 @@ export class StructonGame {
         if (toolbox) toolbox.style.display = driving ? 'none' : '';
         if (dock) dock.style.display = driving ? 'none' : '';
         if (brief) brief.style.display = driving ? 'none' : '';
+        const guide = document.getElementById('build-guide');
+        if (guide) guide.hidden = driving;
         if (driveHud) driveHud.style.display = driving ? 'flex' : 'none';
         if (buildControls) buildControls.style.display = driving ? 'none' : 'flex';
         document.body.classList.toggle('drive-mode', driving);
@@ -1238,6 +1241,7 @@ export class StructonGame {
     updateHUD() {
         if (this.gameState === 'drive') {
             this.updateDriveHud();
+            this.updateBuildGuide();
             return;
         }
         const stats = this.physics.stats;
@@ -1288,6 +1292,66 @@ export class StructonGame {
                 if (timerLabel) timerLabel.innerText = '⏱️ Testtid Kvar';
             }
         }
+
+        this.updateBuildGuide();
+    }
+
+    updateBuildGuide() {
+        const panel = document.getElementById('build-guide');
+        if (!panel) return;
+        const startModal = document.getElementById('start-modal');
+        const startOpen = startModal && startModal.style.display !== 'none';
+        const show = this.gameState === 'build' && !startOpen;
+        panel.hidden = !show;
+        if (!show) {
+            document.querySelectorAll('.guide-next').forEach((el) => el.classList.remove('guide-next'));
+            return;
+        }
+
+        const plot = this.developmentMode ? plotById(this.company.active?.plotId) : null;
+        const use = this.developmentMode ? useById(this.company.active?.useId) : null;
+        const guide = buildGuide({
+            developmentMode: this.developmentMode,
+            orderedMaterials: this.company.active?.orderedMaterials || [],
+            members: this.physics.members,
+            buildingHeight: this.physics.stats?.buildingHeight || 0,
+            buildingDepth: this.physics.stats?.buildingDepth || 0,
+            targetHeight: this.currentLevel?.targetHeight || 0,
+            activeTool: this.ui?.activeTool,
+            dragging: !!this.ui?.isInteracting,
+            plot,
+            use,
+            surfaceY: (x) => this.physics.terrain ? this.physics.terrain.surfaceY(x) : 0,
+            columnMaterial: use?.materials?.find((key) => MATERIALS[key]?.isColumn) || 'column_wood',
+            beamMaterial: use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood',
+            columnLabel: MATERIALS[use?.materials?.find((key) => MATERIALS[key]?.isColumn) || 'column_wood']?.shortName || 'pelare',
+            beamLabel: MATERIALS[use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood']?.shortName || 'balkar',
+            pileMaterial: use?.materials?.find((key) => MATERIALS[key]?.isPile) || 'pile_driven',
+            strongMaterial: use?.materials?.find((key) => key === 'column_steel' || key === 'column_rc' || key === 'steel') || 'column_steel'
+        });
+
+        const signature = `${guide.id}|${guide.next}|${guide.recommendTool}|${guide.recommendMaterial}`;
+        if (panel.dataset.signature !== signature) {
+            panel.dataset.signature = signature;
+            const stepEl = document.getElementById('build-guide-step');
+            const titleEl = document.getElementById('build-guide-title');
+            const nextEl = document.getElementById('build-guide-next');
+            const howEl = document.getElementById('build-guide-how');
+            if (stepEl) stepEl.innerText = `Steg ${guide.step} av ${guide.total}`;
+            if (titleEl) titleEl.innerText = guide.title;
+            if (nextEl) nextEl.innerText = guide.next;
+            if (howEl && howEl.childElementCount !== guide.how.length) {
+                howEl.innerHTML = guide.how.map((line) => `<li>${line}</li>`).join('');
+            }
+            panel.classList.toggle('ready', guide.ready);
+        }
+
+        document.querySelectorAll('.tool-btn').forEach((btn) => {
+            btn.classList.toggle('guide-next', !!guide.recommendTool && btn.id === `tool-${guide.recommendTool}`);
+        });
+        document.querySelectorAll('.mat-card').forEach((card) => {
+            card.classList.toggle('guide-next', !!guide.recommendMaterial && card.dataset.material === guide.recommendMaterial);
+        });
     }
 
     showToast(message) {

@@ -141,7 +141,7 @@ export class RouteView {
         const { route, along } = nav;
         if (nav.version !== this.version) {
             this.version = nav.version;
-            const goal = plotBuildingPoint(plotSite(nav.plotId));
+            const goal = nav.place || plotBuildingPoint(plotSite(nav.plotId));
             this.beacon.position.set(goal.x, 0, goal.z);
         }
         this._updateRibbon(remainingPoints(route, along));

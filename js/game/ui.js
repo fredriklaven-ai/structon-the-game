@@ -185,11 +185,11 @@ export class UIManager {
             if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
             if (this.game.gameState === 'drive') {
                 // Enter på en vägvisningsknapp trycker på knappen.
-                if (e.key === 'Enter' && e.target?.closest?.('[data-route], #route-guide-stop')) return;
+                if (e.key === 'Enter' && e.target?.closest?.('[data-route], #route-guide-stop, [data-story]')) return;
                 if (this.setDriveKey(e.key, true)) e.preventDefault();
                 if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
                     e.preventDefault();
-                    this.game.openNearbyPlot();
+                    if (!e.repeat) this.game.openNearbyPlot();
                 }
                 if (e.key === 'm' || e.key === 'M') {
                     e.preventDefault();

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     disastersAreLive,
+    historyMemberRecords,
     historyNodeRecord,
     liveDisastersApplyIn,
     nodeLockedForDelete,
@@ -54,4 +55,21 @@ test('undo sparar ritningen och live-grundlagda noder får raderas', () => {
     assert.equal(record.isBedrockPinned, false);
     assert.equal(nodeLockedForDelete(moved), false);
     assert.equal(nodeLockedForDelete({ initialFixed: true, fixed: true }), true);
+});
+
+test('undo behåller en bruten balk och väljer ersättningen vid samma spann', () => {
+    const a = { id: 'a' };
+    const b = { id: 'b' };
+    const nodes = [a, b];
+    const brokenOnly = historyMemberRecords(nodes, [
+        { nodeA: a, nodeB: b, materialKey: 'wood', isBroken: true }
+    ]);
+    assert.equal(brokenOnly.length, 1);
+    assert.equal(brokenOnly[0].materialKey, 'wood');
+    const rebuilt = historyMemberRecords(nodes, [
+        { nodeA: a, nodeB: b, materialKey: 'wood', isBroken: true },
+        { nodeA: b, nodeB: a, materialKey: 'steel', isBroken: false }
+    ]);
+    assert.equal(rebuilt.length, 1);
+    assert.equal(rebuilt[0].materialKey, 'steel');
 });

@@ -6,7 +6,7 @@
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
-import { historyNodeRecord, nodeLockedForDelete } from './sandbox.js';
+import { historyMemberRecords, historyNodeRecord, nodeLockedForDelete } from './sandbox.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -856,11 +856,7 @@ export class UIManager {
         // Spara nod- och balkkonfiguration för Undo
         const snapshot = {
             nodes: this.game.physics.nodes.map((n) => historyNodeRecord(n)),
-            members: this.game.physics.members.map((m) => ({
-                nodeAIdx: this.game.physics.nodes.indexOf(m.nodeA),
-                nodeBIdx: this.game.physics.nodes.indexOf(m.nodeB),
-                materialKey: m.materialKey
-            }))
+            members: historyMemberRecords(this.game.physics.nodes, this.game.physics.members)
         };
         this.history = this.history.slice(0, this.historyIndex + 1);
         this.history.push(snapshot);
@@ -901,6 +897,9 @@ export class UIManager {
             }
         }
         this.game.physics.calculateStats();
+        if (this.game.isSandbox && this.game.sandboxLive) {
+            this.game.physics.foundGroundContactNodes();
+        }
     }
 
     renderDriveFallback(ctx, width, height) {

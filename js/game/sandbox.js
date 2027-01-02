@@ -37,3 +37,33 @@ export function historyNodeRecord(node) {
 export function nodeLockedForDelete(node) {
     return !!node?.initialFixed;
 }
+
+/**
+ * Ritningens balkar: brutna live-element räknas, men en ersatt spännvidd
+ * sparas bara en gång (den hela balken vinner).
+ */
+export function historyMemberRecords(nodes, members) {
+    const bySpan = new Map();
+    for (const member of members || []) {
+        const a = nodes.indexOf(member.nodeA);
+        const b = nodes.indexOf(member.nodeB);
+        if (a < 0 || b < 0) continue;
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        const key = `${lo}|${hi}`;
+        const prev = bySpan.get(key);
+        if (!prev || (prev.broken && !member.isBroken)) {
+            bySpan.set(key, {
+                nodeAIdx: a,
+                nodeBIdx: b,
+                materialKey: member.materialKey,
+                broken: !!member.isBroken
+            });
+        }
+    }
+    return [...bySpan.values()].map(({ nodeAIdx, nodeBIdx, materialKey }) => ({
+        nodeAIdx,
+        nodeBIdx,
+        materialKey
+    }));
+}

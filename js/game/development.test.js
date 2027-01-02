@@ -5,6 +5,8 @@ import {
     USES,
     STARTING_CASH,
     createCompany,
+    migrateCompanySave,
+    COMPANY_SAVE_VERSION,
     buyPlot,
     chooseUse,
     orderMaterial,
@@ -212,4 +214,61 @@ test('en plan stomme på förskjutet byggplan räknas inte som djup', () => {
     }, members);
     assert.equal(check.ok, false);
     assert.ok(check.reasons.some((reason) => reason.includes('djup')));
+});
+
+
+test('legacy save migrates owned development plots without changing company state', () => {
+    const legacy = {
+        cash: 987654,
+        ownedPlotIds: ['solbacken', 'karrtomten'],
+        completed: [{ plotId: 'hamnlaget', income: 1200000, profit: 400000 }],
+        active: {
+            plotId: 'flygstraket',
+            useId: 'apartments',
+            daysUsed: 13.5,
+            orderedMaterials: ['concrete_cast', 'pile_driven'],
+            structureCost: 275000
+        }
+    };
+    const migrated = migrateCompanySave(legacy);
+
+    assert.equal(migrated.saveVersion, COMPANY_SAVE_VERSION);
+    assert.equal(migrated.cash, legacy.cash);
+    assert.deepEqual(migrated.ownedPlotIds, legacy.ownedPlotIds);
+    assert.deepEqual(migrated.completed, legacy.completed);
+    assert.deepEqual(migrated.active, legacy.active);
+    assert.deepEqual(migrated.agreements.sort(), ['flygstraket', 'hamnlaget', 'solbacken']);
+    assert.equal(migrated.agreements.includes('karrtomten'), false);
+});
+
+test('migration preserves an explicitly saved empty agreement list', () => {
+    const saved = {
+        saveVersion: 1,
+        cash: 1760000,
+        ownedPlotIds: ['solbacken'],
+        completed: [],
+        agreements: [],
+        active: { plotId: 'solbacken', useId: null, daysUsed: 0, orderedMaterials: [], structureCost: 0 }
+    };
+    const migrated = migrateCompanySave(saved);
+    assert.equal(migrated.cash, 1760000);
+    assert.deepEqual(migrated.agreements, []);
+    assert.deepEqual(migrated.active, saved.active);
+    assert.equal(migrated.saveVersion, COMPANY_SAVE_VERSION);
+});
+
+test('current company saves retain agreement history and are idempotent', () => {
+    const saved = {
+        saveVersion: COMPANY_SAVE_VERSION,
+        cash: 812345,
+        ownedPlotIds: ['solbacken'],
+        completed: [],
+        agreements: ['solbacken'],
+        active: { plotId: 'solbacken', useId: 'villa', daysUsed: 9.5, orderedMaterials: ['wood'], structureCost: 125000 }
+    };
+    const once = migrateCompanySave(saved);
+    const twice = migrateCompanySave(once);
+    assert.deepEqual(twice, once);
+    assert.equal(twice.cash, saved.cash);
+    assert.deepEqual(twice.active, saved.active);
 });

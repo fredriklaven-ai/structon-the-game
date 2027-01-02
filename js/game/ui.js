@@ -188,6 +188,10 @@ export class UIManager {
                     e.preventDefault();
                     this.game.openNearbyPlot();
                 }
+                if (e.key === 'm' || e.key === 'M') {
+                    e.preventDefault();
+                    this.game.togglePlotMap();
+                }
                 return;
             }
             if (e.key === '-' || e.key === '_') {

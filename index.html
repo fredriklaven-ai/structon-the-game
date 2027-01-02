@@ -210,6 +210,7 @@
                 <span id="drive-speed">0 km/h</span>
             </div>
             <button class="btn btn-primary" id="drive-plot-btn" style="display: none;">Öppna tomt</button>
+            <button class="btn btn-secondary" id="drive-map-btn" type="button">Karta</button>
             <div class="drive-pad" aria-label="Körkontroller">
                 <button class="icon-btn" data-drive="forward">▲</button>
                 <div>
@@ -220,6 +221,16 @@
                 <button class="icon-btn" data-drive="back">▼</button>
             </div>
         </div>
+
+        <aside class="plot-map" id="plot-map" hidden>
+            <div class="plot-map-head">
+                <strong>Tomtkarta</strong>
+                <button class="btn btn-secondary" id="plot-map-close" type="button">Stäng</button>
+            </div>
+            <canvas id="plot-map-canvas" width="300" height="248" aria-label="Karta över alla tomter"></canvas>
+            <ul class="plot-map-legend" id="plot-map-legend"></ul>
+            <p class="plot-map-note">Vit pil är bilen. Guld är ledig, blå är köpt, grön är klar. Norr är uppåt.</p>
+        </aside>
 
         <!-- TOAST NOTIS -->
         <div class="toast" id="toast">Välkommen till Structon!</div>

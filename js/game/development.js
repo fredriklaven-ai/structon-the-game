@@ -250,6 +250,7 @@ export const PLOTS = [
 
 export function createCompany() {
     return {
+        schemaVersion: COMPANY_SAVE_VERSION,
         cash: STARTING_CASH,
         ownedPlotIds: [],
         completed: [],

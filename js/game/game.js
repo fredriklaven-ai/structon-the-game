@@ -37,7 +37,6 @@ import { formatDistance, hasArrived, maneuverIcon, startNavigation, updateNaviga
 import { RouteView } from './route-view.js';
 import {
     PLOTS,
-    createCompany,
     buyPlot,
     chooseUse,
     resumePlot,
@@ -48,17 +47,19 @@ import {
     useById,
     usesForPlot,
     checkDevelopmentConstraints,
-    settleProject,
     needsAgreement,
     hasAgreement,
     signAgreement,
     collectRent,
     portfolioRentPerSecond,
-    normalizeCompletedItem,
-    isProjectStarted,
-    persistActive
+    isProjectStarted
 } from './development.js';
 import { disastersAreLive, liveDisastersApplyIn, physicsRunsInState } from './sandbox.js';
+import { readCompany, writeCompany } from './company-save.js';
+import { projectDays } from './schedule.js';
+import { ensureRiskRoll } from './risk.js';
+import { newAttemptId, pendingSettlement, resolveSettlement, settleActiveProject } from './settlement.js';
+import { reportMarkup, syncProjectControls } from './project-view.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -169,46 +170,11 @@ export class StructonGame {
     }
 
     loadCompany() {
-        try {
-            const data = localStorage.getItem('structon_company');
-            if (!data) return createCompany();
-            const parsed = JSON.parse(data);
-            const cash = Number(parsed.cash);
-            const completed = parsed.completed || [];
-            const active = parsed.active || null;
-            const activeDone = active && completed.some((item) => item.plotId === active.plotId);
-            const rentBank = Number(parsed.rentBank);
-            return {
-                cash: Number.isFinite(cash) ? cash : createCompany().cash,
-                ownedPlotIds: parsed.ownedPlotIds || [],
-                completed: completed.map((item) => normalizeCompletedItem(item)),
-                agreements: parsed.agreements || [],
-                projects: parsed.projects || {},
-                rentBank: Number.isFinite(rentBank) ? rentBank : 0,
-                car: createCar(parsed.car),
-                active: activeDone ? null : active
-            };
-        } catch (e) {
-            return createCompany();
-        }
+        return readCompany();
     }
 
     saveCompany() {
-        try {
-            persistActive(this.company);
-            localStorage.setItem('structon_company', JSON.stringify({
-                cash: this.company.cash,
-                ownedPlotIds: this.company.ownedPlotIds,
-                completed: this.company.completed,
-                agreements: this.company.agreements || [],
-                projects: this.company.projects || {},
-                rentBank: this.company.rentBank || 0,
-                car: this.company.car || createCar(),
-                active: this.company.active
-            }));
-        } catch (e) {
-            console.warn(e);
-        }
+        return writeCompany(this.company);
     }
 
     materialIsReady(materialKey) {
@@ -224,22 +190,19 @@ export class StructonGame {
     }
 
     syncConstructionDays() {
-        if (!this.developmentMode || !this.company.active) return;
-        const plot = plotById(this.company.active.plotId);
+        if (!this.developmentMode || !this.company.active || pendingSettlement(this.company)) return;
+        const project = this.company.active;
+        const plot = plotById(project.plotId);
         if (!plot) return;
-        const agreementDays = plot.zone === 'development' ? (plot.agreement?.days || 0) : 0;
-        const lead = agreementDays + (this.company.active.orderedMaterials || []).length * plot.materialLeadDays;
-        let built = 0;
-        for (const member of this.physics.members) {
-            if (member.isBroken) continue;
-            built += String(member.materialKey || '').startsWith('pile') ? 0.5 : 0.25;
-        }
-        this.company.active.daysUsed = Math.round((lead + built) * 10) / 10;
+        const terrain = this.physics.terrain;
+        project.daysUsed = projectDays(plot, useById(project.useId), project, this.physics.members,
+            terrain ? (x) => terrain.surfaceY(x) : undefined);
         this.saveCompany();
         this.updateHUD();
     }
 
     showStartScreen() {
+        if (this.showPendingReport()) return;
         const modal = document.getElementById('start-modal');
         if (!modal) {
             this.showMarket();
@@ -256,6 +219,7 @@ export class StructonGame {
     }
 
     showMarket() {
+        if (this.showPendingReport()) return;
         if (this.gameState !== 'market') this.marketReturnState = this.gameState;
         this.developmentMode = true;
         this.gameState = 'market';
@@ -289,7 +253,7 @@ export class StructonGame {
                     <p class="plot-zone">${plot.zone === 'city' ? 'Stad · riven tomt' : 'Exploateringsområde · avtal krävs'}</p>
                     <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²${agreementDue ? ` · avtal ${agreementDue.toLocaleString('sv-SE')} kr` : ''}</p>
                     <p>Grund: ${plot.foundation} · Tid: ${plot.deadlineDays} dagar · Bygglov: ${plot.maxFloors} våningar</p>
-                    <p>Olycksrisk: ${Math.round(plot.accidentRisk * 100)}% ${plot.accidentKind}</p>
+                    <p>Tillbudsrisk: ${Math.round(plot.incidentRisk * 100)}% ${plot.incidentKind}</p>
                     <p class="plot-problems">${done ? `Din fastighet · hyra ${rent.toLocaleString('sv-SE')} kr/s` : plot.problems.join(' · ')}</p>
                     <div class="plot-actions">${buyBtn}${routeBtn}</div>
                 </article>
@@ -464,6 +428,7 @@ export class StructonGame {
         if (modal) modal.style.display = 'none';
         this.developmentMode = true;
         this.isPaused = false;
+        ensureRiskRoll(this.company, plotId);
         this.saveCompany();
         this.setDriveChrome(false);
         this.startLevel(levelFromProject(chosen.plot, chosen.use));
@@ -487,6 +452,7 @@ export class StructonGame {
     }
 
     enterCity() {
+        if (this.showPendingReport()) return;
         const market = document.getElementById('market-modal');
         if (market) market.style.display = 'none';
         this.developmentMode = true;
@@ -751,10 +717,11 @@ export class StructonGame {
         this.saveCompany();
         this.showToast(result.already
             ? 'Materialet är redan beställt.'
-            : `Material beställt. Ledtid ${result.leadDays} dagar räknas mot tidsfristen.`);
+            : `Material beställt. Används det kostar ledtiden ${result.leadDays} ${result.leadDays === 1 ? 'dag' : 'dagar'}.`);
     }
 
     startLevel(index) {
+        if (this.showPendingReport()) return;
         if (index && typeof index === 'object') {
             this.isSandbox = false;
             this.currentLevel = index;
@@ -953,6 +920,7 @@ export class StructonGame {
                 this.showToast(check.reasons[0]);
                 return;
             }
+            this.syncConstructionDays();
         }
 
         this.audio.init();
@@ -1152,6 +1120,7 @@ export class StructonGame {
         this.facadeProgress = 1;
         this.gameState = 'test';
         this.testTimer = 0;
+        this.attemptId = newAttemptId();
         this.viewTiltTarget = 1; // Vrid upp byggnaden till 2.5D-vy under laster
         this.viewTilt = Math.max(this.viewTilt, 0.15); // Börja tippa direkt när lasterna kommer
         this.environment.setDisasterLevels({
@@ -1210,6 +1179,7 @@ export class StructonGame {
     }
 
     stopTest(returnToBuild = true) {
+        if (this.showPendingReport()) return;
         this.environment.reset();
         this.audio.updateWind(0);
         this.audio.updateEarthquake(0);
@@ -1246,6 +1216,8 @@ export class StructonGame {
     }
 
     finishTest() {
+        if (this.showPendingReport()) return;
+        if (this.developmentMode && this.currentLevel?.development && !this.company.active) return;
         this.gameState = 'report';
         this.environment.reset();
         this.audio.updateWind(0);
@@ -1290,93 +1262,59 @@ export class StructonGame {
     }
 
     finishDevelopment(stats) {
-        const plot = plotById(this.company.active?.plotId);
-        const use = useById(this.company.active?.useId);
-        const result = settleProject({
-            plot,
-            use,
+        const settlement = settleActiveProject(this.company, {
             stats,
             members: this.physics.members,
-            daysUsed: this.company.active?.daysUsed || 0,
-            structureCost: stats.totalCost
+            id: this.attemptId || newAttemptId()
         });
-        this.company.cash -= result.totalCost;
-        this.company.cash += result.income;
-        this.lastDevelopmentResult = result;
-        if (result.ok) {
-            this.company.completed.push(normalizeCompletedItem({
-                plotId: plot.id,
-                useId: use.id,
-                profit: result.profit,
-                area: result.area,
-                floors: result.floors,
-                rentPerSecond: result.rentPerSecond,
-                structure: result.structure,
-                collectedRent: 0
-            }));
-            if (this.company.projects) delete this.company.projects[plot.id];
-            this.company.ownedPlotIds = this.company.ownedPlotIds.filter((id) => id !== plot.id);
-            this.company.active = null;
+        if (!settlement) return;
+        this.saveCompany();
+        if (settlement.result.ok) {
             this.audio.playVictory();
             this.cityView?.syncPlots(this.company.completed);
         } else {
             this.audio.playAlarm();
         }
-        this.saveCompany();
-        this.showDevelopmentReport(result, plot, use);
+        this.showPendingReport();
     }
 
-    showDevelopmentReport(result, plot, use) {
+    /** Visar den frysta rapporten tills spelaren har valt. */
+    showPendingReport() {
+        const settlement = pendingSettlement(this.company);
+        if (!settlement) return false;
         const modal = document.getElementById('report-modal');
-        if (!modal) return;
-        this.gameState = 'report';
-        modal.innerHTML = `
-            <div class="modal-content">
-                <div class="report-header ${result.ok ? 'success' : 'fail'}">
-                    <h2>${result.ok ? 'Fastigheten är klar' : 'Projektet gick inte ihop'}</h2>
-                </div>
-                <div class="report-body">
-                    <p class="engineer-comment">${result.ok
-                        ? `${plot.name} blev ${use.name}. Huset står i staden och hyran tickar när du kör.`
-                        : result.reasons.join(' ')}</p>
-                    <div class="report-stats">
-                        <div class="report-row"><span>Area:</span> <strong>${result.area} m² · ${result.floors} våningar</strong></div>
-                        <div class="report-row"><span>Pelaravstånd:</span> <strong>${result.spacing.toFixed(1)} m</strong></div>
-                        <div class="report-row"><span>Stomme:</span> <strong>${result.structureCost.toLocaleString('sv-SE')} kr</strong></div>
-                        <div class="report-row"><span>Utveckling:</span> <strong>${result.siteCost.toLocaleString('sv-SE')} kr</strong></div>
-                        <div class="report-row"><span>Försening:</span> <strong>${result.delayCost.toLocaleString('sv-SE')} kr</strong></div>
-                        <div class="report-row"><span>Projektrisk:</span> <strong>${result.overrun.toLocaleString('sv-SE')} kr</strong></div>
-                        <div class="report-row"><span>Hyra:</span> <strong>${Math.round(result.rentPerSecond || 0).toLocaleString('sv-SE')} kr/s</strong></div>
-                        <div class="report-row"><span>Kassa:</span> <strong>${this.company.cash.toLocaleString('sv-SE')} kr</strong></div>
-                    </div>
-                </div>
-                <div class="report-actions">
-                    ${result.ok ? '' : '<button class="btn btn-secondary" id="report-retry-btn">Bygg om</button>'}
-                    <button class="btn btn-primary" id="report-market-btn">Nästa fastighet</button>
-                </div>
-            </div>
-        `;
-        modal.style.display = 'flex';
-        const retry = document.getElementById('report-retry-btn');
-        if (retry) {
-            retry.addEventListener('click', () => {
-                this.company.cash += result.totalCost;
-                this.company.cash -= result.income;
-                this.lastDevelopmentResult = null;
-                this.saveCompany();
-                modal.style.display = 'none';
-                this.stopTest(true);
-            });
+        if (!modal) return false;
+        for (const id of ['start-modal', 'market-modal', 'level-modal', 'hammurabi-modal']) {
+            const other = document.getElementById(id);
+            if (other) other.style.display = 'none';
         }
-        document.getElementById('report-market-btn').addEventListener('click', () => {
-            modal.style.display = 'none';
-            this.stopTest(false);
-            this.company.active = null;
-            const site = plotSite(plot.id);
-            if (site) this.company.car = createCar({ x: site.x, z: site.z, heading: 0 });
+        this.developmentMode = true;
+        this.gameState = 'report';
+        this.clearDriveKeys();
+        modal.innerHTML = reportMarkup(settlement, plotById(settlement.plotId), useById(settlement.useId), this.company.cash);
+        modal.style.display = 'flex';
+        document.getElementById('report-retry-btn')?.addEventListener('click', () => this.closeReport(settlement.id, 'retry'));
+        document.getElementById('report-market-btn')?.addEventListener('click', () => this.closeReport(settlement.id, 'close'));
+        return true;
+    }
+
+    closeReport(id, action) {
+        const settlement = resolveSettlement(this.company, id, action);
+        if (!settlement) return;
+        const modal = document.getElementById('report-modal');
+        if (modal) modal.style.display = 'none';
+        if (action === 'retry') {
             this.saveCompany();
-            this.enterCity();
-        });
+            // Efter en omladdning finns ingen stomme i minnet, så projektet öppnas på nytt.
+            if (this.currentLevel?.development?.plotId === settlement.plotId) this.stopTest(true);
+            else this.beginPropertyProject(settlement.plotId, settlement.useId);
+            return;
+        }
+        this.stopTest(false);
+        const site = plotSite(settlement.plotId);
+        if (site) this.company.car = createCar({ x: site.x, z: site.z, heading: 0 });
+        this.saveCompany();
+        this.enterCity();
     }
 
     showInspectionReport(isPassed, stars, remainingBudget) {
@@ -1596,6 +1534,18 @@ export class StructonGame {
             designed: !!this.company.active?.designed
         });
         this.renderProjektering();
+        syncProjectControls(document.getElementById('projektering'), {
+            plot,
+            use,
+            project: this.company.active,
+            hasFrame: this.physics.members.length > 0,
+            onChange: (on) => {
+                this.saveCompany();
+                this.showToast(on
+                    ? 'Trafikanordningsplanen förebygger tillbud och betalas vid avräkningen.'
+                    : 'Ingen trafikanordningsplan. Tillbud kan inträffa.');
+            }
+        });
 
         const howText = guide.how.join('\n');
         const signature = `${guide.id}|${guide.next}|${guide.recommendTool}|${guide.recommendMaterial}|${howText}`;

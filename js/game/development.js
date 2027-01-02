@@ -4,6 +4,8 @@
  */
 
 import { LEVELS } from './levels.js';
+import { assessDelay } from './schedule.js';
+import { assessRisk, drawRiskRoll, ensureRiskRoll } from './risk.js';
 
 export const STARTING_CASH = 2500000;
 export const FLOOR_HEIGHT = 3.2;
@@ -80,15 +82,15 @@ export const PLOTS = [
         name: 'Kärrtomten',
         price: 460000,
         areaM2: 380,
-        deadlineDays: 14,
-        materialLeadDays: 3,
+        deadlineDays: 19,
+        materialLeadDays: 2,
         maxFloors: 2,
         maxHeight: 7.2,
         allowedUses: ['villa'],
         foundation: 'svår',
         needsPiles: true,
-        accidentRisk: 0.18,
-        accidentKind: 'vägkollision',
+        incidentRisk: 0.18,
+        incidentKind: 'nära påkörning vid gatan',
         projectRisk: 0.32,
         costFactor: 1.35,
         wind: 16,
@@ -112,15 +114,15 @@ export const PLOTS = [
         name: 'Solbacken',
         price: 740000,
         areaM2: 520,
-        deadlineDays: 24,
-        materialLeadDays: 2,
+        deadlineDays: 20,
+        materialLeadDays: 1,
         maxFloors: 2,
         maxHeight: 7.4,
         allowedUses: ['villa'],
         foundation: 'medel',
         needsPiles: false,
-        accidentRisk: 0.05,
-        accidentKind: 'vägkollision',
+        incidentRisk: 0.05,
+        incidentKind: 'nära påkörning vid gatan',
         projectRisk: 0.16,
         costFactor: 1.05,
         wind: 14,
@@ -136,15 +138,15 @@ export const PLOTS = [
         name: 'Tegelkanten',
         price: 1280000,
         areaM2: 760,
-        deadlineDays: 30,
-        materialLeadDays: 2,
+        deadlineDays: 16,
+        materialLeadDays: 1,
         maxFloors: 4,
         maxHeight: 14,
         allowedUses: ['villa', 'apartments'],
         foundation: 'medel',
         needsPiles: false,
-        accidentRisk: 0.07,
-        accidentKind: 'vägkollision',
+        incidentRisk: 0.07,
+        incidentKind: 'nära påkörning vid gatan',
         projectRisk: 0.18,
         costFactor: 1.0,
         wind: 20,
@@ -159,15 +161,15 @@ export const PLOTS = [
         name: 'Flygstråket',
         price: 990000,
         areaM2: 1400,
-        deadlineDays: 22,
-        materialLeadDays: 3,
+        deadlineDays: 27,
+        materialLeadDays: 2,
         maxFloors: 3,
         maxHeight: 11,
         allowedUses: ['apartments', 'shopping'],
         foundation: 'svår',
         needsPiles: true,
-        accidentRisk: 0.22,
-        accidentKind: 'flygkollision',
+        incidentRisk: 0.22,
+        incidentKind: 'stopp för kranarbete i flygkorridoren',
         projectRisk: 0.26,
         costFactor: 1.22,
         wind: 24,
@@ -194,22 +196,22 @@ export const PLOTS = [
         name: 'Hamnläget',
         price: 2100000,
         areaM2: 1600,
-        deadlineDays: 38,
-        materialLeadDays: 2,
+        deadlineDays: 23,
+        materialLeadDays: 1,
         maxFloors: 5,
         maxHeight: 18,
         allowedUses: ['apartments', 'office', 'shopping'],
         foundation: 'lätt',
         needsPiles: false,
-        accidentRisk: 0.03,
-        accidentKind: 'vägkollision',
+        incidentRisk: 0.03,
+        incidentKind: 'nära påkörning vid gatan',
         projectRisk: 0.1,
         costFactor: 0.88,
         wind: 18,
         zone: 'development',
         site: 'exploatering',
         agreement: { cost: 340000, days: 5, includes: ['hamngata', 'vatten och avlopp', 'kommunal avgift'] },
-        problems: ['exploateringsavtal', 'dyr tomt', 'fast mark och låg olycksrisk'],
+        problems: ['exploateringsavtal', 'dyr tomt', 'fast mark och låg tillbudsrisk'],
         ground: cloneGround('level_3', {
             soilType: 'moraine',
             bedrockY: -3.2,
@@ -227,21 +229,21 @@ export const PLOTS = [
         name: 'Cityläget',
         price: 3200000,
         areaM2: 1900,
-        deadlineDays: 42,
+        deadlineDays: 18,
         materialLeadDays: 1,
         maxFloors: 6,
         maxHeight: 22,
         allowedUses: ['office', 'shopping'],
         foundation: 'lätt',
         needsPiles: false,
-        accidentRisk: 0.02,
-        accidentKind: 'vägkollision',
+        incidentRisk: 0.02,
+        incidentKind: 'nära påkörning vid gatan',
         projectRisk: 0.08,
         costFactor: 0.82,
         wind: 16,
         zone: 'city',
         site: 'demolished',
-        problems: ['riven stadstomt', 'dyrast', 'lätt grund', 'låg olycksrisk'],
+        problems: ['riven stadstomt', 'dyrast', 'lätt grund', 'låg tillbudsrisk'],
         ground: cloneGround('level_3', {
             soilType: 'gravel',
             bedrockY: -2.4,
@@ -264,6 +266,8 @@ export function createCompany() {
         agreements: [],
         projects: {},
         rentBank: 0,
+        riskRolls: {},
+        pendingSettlement: null,
         active: null
     };
 }
@@ -613,6 +617,7 @@ export function resumePlot(company, plotId) {
     const projects = ensureProjects(company);
     if (company.active && company.active.plotId !== plot.id) persistActive(company);
     if (!projects[plot.id]) projects[plot.id] = blankProject(plot.id);
+    ensureRiskRoll(company, plot.id);
     company.active = projects[plot.id];
     return { ok: true, plot, cash: company.cash };
 }
@@ -623,6 +628,7 @@ export function buyPlot(company, plotId) {
     if (!check.ok) return check;
     company.cash -= plot.price;
     company.ownedPlotIds.push(plot.id);
+    ensureRiskRoll(company, plot.id);
     const projects = ensureProjects(company);
     if (!projects[plot.id]) projects[plot.id] = blankProject(plot.id);
     const canOpen = !company.active || !isProjectStarted(company.active);
@@ -825,7 +831,11 @@ export function developmentCost(plot, use, areaM2) {
     return Math.round(areaM2 * use.costPerM2 * plot.costFactor);
 }
 
-export function settleProject({ plot, use, stats, members, daysUsed, structureCost, rng = Math.random }) {
+/**
+ * Räknar fram utfallet för ett försök utan att ändra företaget.
+ * `riskRoll` är tomtens sparade dragning; utan den dras en ny med `rng`.
+ */
+export function settleProject({ plot, use, stats, members, daysUsed, structureCost, riskRoll, trafficPlan = false, rng = Math.random }) {
     const check = checkDevelopmentConstraints(plot, use, stats, members);
     const footprint = buildingFootprint(members);
     const measured = structureMeasured(members);
@@ -834,34 +844,35 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
         buildingDepth: measured ? footprint.depth : stats?.buildingDepth
     }, check.floors);
     const siteCost = developmentCost(plot, use, area);
-    const lateDays = Math.max(0, Math.ceil(daysUsed - plot.deadlineDays));
-    const delayCost = lateDays * 22000;
-    const projectHit = rng() < plot.projectRisk;
-    const overrun = projectHit ? Math.round(siteCost * 0.14) : 0;
-    const accident = rng() < plot.accidentRisk;
+    const risk = assessRisk(plot, { siteCost, roll: riskRoll || drawRiskRoll(rng), trafficPlan });
+    const plannedDays = Number(daysUsed) || 0;
+    const { lateDays, delayCost, tooLate } = assessDelay(plot, plannedDays, risk.incidentDays);
     const structuralOk = (stats?.brokenMembersCount || 0) === 0 && (stats?.maxStressRatio || 0) <= 0.9;
+    const failure = !structuralOk ? 'structure' : !check.ok ? 'constraints' : tooLate ? 'late' : null;
+    const ok = !failure;
     const income = 0;
-    const rent = check.ok && structuralOk && !accident ? rentPerSecond(use, area) : 0;
-    const totalCost = Math.round((structureCost || 0) + siteCost + delayCost + overrun);
+    const totalCost = Math.round((structureCost || 0) + siteCost + delayCost + risk.overrun + risk.incidentCost + risk.trafficPlanCost);
     return {
-        ok: check.ok && structuralOk && !accident && lateDays <= 8,
+        ok,
+        failure,
         reasons: [
             ...check.reasons,
             structuralOk ? null : 'Konstruktionen klarade inte lastprovet.',
-            accident ? `Olycka: ${plot.accidentKind}.` : null,
-            lateDays > 8 ? 'Tidsfristen överskreds för mycket.' : null
+            tooLate ? 'Tidsfristen överskreds för mycket.' : null
         ].filter(Boolean),
         floors: check.floors,
         spacing: check.spacing,
         area,
+        maxStress: Number(stats?.maxStressRatio) || 0,
         siteCost,
         structureCost: Math.round(structureCost || 0),
+        daysUsed: plannedDays + risk.incidentDays,
+        deadlineDays: plot.deadlineDays,
         delayCost,
-        overrun,
         lateDays,
-        accident,
+        ...risk,
         income,
-        rentPerSecond: rent,
+        rentPerSecond: ok ? rentPerSecond(use, area) : 0,
         structure: structureSnapshot(members),
         profit: income - totalCost,
         totalCost

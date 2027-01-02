@@ -155,6 +155,7 @@ export class StructonGame {
             const active = parsed.active || null;
             const activeDone = active && completed.some((item) => item.plotId === active.plotId);
             return {
+                schemaVersion: parsed.schemaVersion || 1,
                 cash: Number.isFinite(cash) ? cash : createCompany().cash,
                 ownedPlotIds: parsed.ownedPlotIds || [],
                 completed,

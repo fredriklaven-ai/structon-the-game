@@ -329,6 +329,7 @@ export class Story {
             return;
         }
         const g = this.game;
+        if (['TEXTAREA', 'INPUT'].includes(e.target?.tagName)) return;
         if (g.plotCard.isOpen || e.target?.tagName === 'SELECT' && key === 'Tab') return;
         if ((key === 'n' || key === 'N') && this.engine.current && !this.inMenu) { take(); this.act('next'); return; }
         if (key === 'Enter' && (this.holdsCar || waitingForTalk(this.engine)) && g.gameState === 'drive' && !e.target?.closest?.('#story-goal button')) { take(); if (!e.repeat) this.act('next'); return; }

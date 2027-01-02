@@ -68,6 +68,7 @@ export class Traffic {
         this.view = null;
         this.occupied = new Set();
         this.walkers = [];
+        this.parked = [];
         this.spawnClock = 0;
         this.stats = { passed: 0, redStops: 0, busStops: 0, longestWait: 0 };
         this.bus = null;
@@ -404,13 +405,26 @@ export class Traffic {
         const need = car.halfWidth + p.halfWidth + 0.5;
         if (car.give > 0) {
             // Fastlåst mot spelaren: maka sig åt det håll som är närmast.
-            const s = side > -0.5 ? -1 : 1;
-            return clamp(side + s * need, -3, 3);
+            const s = side > -0.5 ? -1 : 1, to = clamp(side + s * need, -3, 3);
+            return to > 0 ? Math.min(to, this.curbRoom(car)) : to;
         }
         if (side > -0.8 || side < -need) return 0;
         const want = need + side;
         const room = (car.seg.kind === 'lane' ? car.seg.room : car.seg.to.room) + 0.9;
-        return want <= room ? want : 0;
+        return want <= room ? Math.min(want, this.curbRoom(car)) : 0;
+    }
+
+    /** Hur långt åt höger bilen kan väja utan att gå in i en parkerad bil. */
+    curbRoom(car) {
+        let room = Infinity;
+        for (const o of this.parked) {
+            const dx = o.x - car.x, dz = o.z - car.z;
+            if (dx * dx + dz * dz > 1600) continue;
+            const along = dx * car.fx + dz * car.fz, side = dx * car.fz - dz * car.fx + car.shift;
+            if (side < 0 || along < -(car.halfLength + o.halfLength + 1) || along > car.halfLength + o.halfLength + 8 + car.v * 1.5) continue;
+            room = Math.min(room, Math.max(0, side - o.halfWidth - car.halfWidth - 0.2));
+        }
+        return room;
     }
 
     drive(car, dt) {

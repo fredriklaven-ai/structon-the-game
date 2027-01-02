@@ -111,10 +111,10 @@ export function walkNetwork() {
     // Platser där folk står och väntar.
     const spots = [];
     for (const s of laneNetwork().stops) {
-        const off = s.built ? 6.5 : 1.2;
+        const off = s.built ? 6.5 : 0.8;
         for (let i = 0; i < 4; i++) {
             const u = (i - 1.5) * 1.3;
-            const o = off + (i % 2) * 0.5;
+            const o = off + (i % 2) * (s.built ? 0.5 : 0.9);
             spots.push({ x: s.curb.x + s.rx * o + s.fx * u, z: s.curb.z + s.rz * o + s.fz * u, heading: Math.atan2(-s.rx, -s.rz) + (i - 1.5) * 0.3, stop: s.id, weight: s.built ? 6 : 2 });
         }
     }

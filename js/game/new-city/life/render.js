@@ -115,10 +115,11 @@ export class Fleet {
             if (i >= this.max || k >= this.max) continue;
             if (eye && Math.hypot(c.x - eye.x, c.z - eye.z) > range) continue;
             n[c.type] = i + 1;
-            put(m, i, c.x, LEVEL.road, c.z, c.heading);
+            const y = c.y ?? LEVEL.road;
+            put(m, i, c.x, y, c.z, c.heading);
             m.geometry.attributes.iColor.setXYZ(i, ...rgb(c.color));
             m.geometry.attributes.iState.setXYZ(i, c.braking ? 1 : 0, flash ? c.blink || 0 : 0, c.parked ? 0 : 1);
-            put(this.blobs, k++, c.x, LEVEL.road + 0.03, c.z, c.heading, c.halfWidth + 0.45, 1, c.halfLength + 0.5);
+            put(this.blobs, k++, c.x, y + 0.03, c.z, c.heading, c.halfWidth + 0.45, 1, c.halfLength + 0.5);
         }
         for (const [type, m] of Object.entries(this.meshes)) flush(m, n[type] || 0);
         flush(this.blobs, k);

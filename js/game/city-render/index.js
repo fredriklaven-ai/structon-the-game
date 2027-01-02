@@ -64,7 +64,8 @@ function deviceInfo(renderer) {
 
 export class CityRenderer {
     /**
-     * options: mirrored (bilden speglas i sidled), mood, quality, camera,
+     * options: mirrored (bilden speglas i sidled), flipZ (världen vänds i z så att
+     * +z norr hamnar rätt i Three.js; root bär då allt i spelkoordinater), mood, quality, camera,
      * controls (DOM-element för knapparna), search (adressens frågedel).
      */
     constructor(scene, camera, renderer, options = {}) {
@@ -86,9 +87,10 @@ export class CityRenderer {
         camera.updateProjectionMatrix();
 
         const urlMood = params.get('mood');
-        this.atmosphere = new Atmosphere(scene, renderer, isMood(urlMood) ? urlMood : options.mood || DEFAULT_MOOD);
+        this.flip = options.flipZ ? -1 : 1;
+        this.atmosphere = new Atmosphere(scene, renderer, isMood(urlMood) ? urlMood : options.mood || DEFAULT_MOOD, { flipZ: !!options.flipZ });
         this.atmosphere.setQuality(this.quality);
-        this.library = new MaterialLibrary(renderer, { mirrored: !!options.mirrored, quality: this.quality });
+        this.library = new MaterialLibrary(renderer, { mirrored: !!options.mirrored || !!options.flipZ, quality: this.quality });
         this.post = new PostPipeline(renderer);
         this.post.configure(this.quality);
         this.atmosphere.onChange((m, settled) => {
@@ -98,7 +100,15 @@ export class CityRenderer {
 
         this.world = new THREE.Group();
         this.world.name = 'city';
-        scene.add(this.world);
+        this.root = scene;
+        if (options.flipZ) {
+            this.root = new THREE.Group();
+            this.root.name = 'game-space';
+            this.root.scale.z = -1;
+            this.root.updateMatrixWorld(true);
+            scene.add(this.root);
+        }
+        this.root.add(this.world);
         this.rain = new Rain();
         this.rain.setCount(this.quality.rainDrops);
         scene.add(this.rain.mesh);
@@ -124,9 +134,9 @@ export class CityRenderer {
 
     build(map) {
         this.map = map;
-        this.field = new BuildingField(this.library, map.buildings || []);
+        this.field = new BuildingField(this.library, map.buildings || [], map.fieldOptions);
         this.blockers = [...this.field.buildings.map((b) => ({ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, height: b.y + b.height })), ...(map.blockers || [])];
-        this.streets = buildStreets(this.library, map);
+        this.streets = (map.buildStreets || buildStreets)(this.library, map);
         this.props = buildProps(this.library, map.furniture);
         this.lights = new StreetLights(this.props.lights);
         this.world.add(this.streets, this.field.group, this.props.group, this.lights.group);
@@ -136,7 +146,8 @@ export class CityRenderer {
             this.camera.far = Math.max(2400, map.backdrop.radius * 4);
             this.camera.updateProjectionMatrix();
         }
-        this.shadows = new BakedShadows(this.blockers, map.bounds);
+        const flipRect = (b) => ({ ...b, z0: -b.z1, z1: -b.z0 });
+        this.shadows = this.flip < 0 ? new BakedShadows(this.blockers.map(flipRect), flipRect(map.bounds)) : new BakedShadows(this.blockers, map.bounds);
         this.applyQuality();
         this.mountControls();
         return this.world;
@@ -337,8 +348,7 @@ export class CityRenderer {
         // När kameran trycks in höjs den något.
         const lift = (1 - c.back / R.back) * 1.2;
         const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
-        this.camera.position.set(state.x - fx * c.back, y + R.height + lift, state.z - fz * c.back);
-        this.camera.lookAt(state.x + fx * R.lookAhead, y + R.lookHeight, state.z + fz * R.lookAhead);
+        this.placeCamera(state.x - fx * c.back, y + R.height + lift, state.z - fz * c.back, state.x + fx * R.lookAhead, y + R.lookHeight, state.z + fz * R.lookAhead);
         c.fast += (Math.min(1, Math.abs(speed) / R.fastSpeed) - c.fast) * (1 - Math.exp(-dt * 2));
         const fov = R.fov + (R.fovFast - R.fov) * c.fast;
         if (Math.abs(fov - this.camera.fov) > 0.01) {
@@ -346,6 +356,12 @@ export class CityRenderer {
             this.camera.updateProjectionMatrix();
         }
         this.camera.updateMatrixWorld();
+    }
+
+    /** Ställer kameran i spelkoordinater. */
+    placeCamera(x, y, z, tx, ty, tz) {
+        this.camera.position.set(x, y, z * this.flip);
+        this.camera.lookAt(tx, ty, tz * this.flip);
     }
 
     /** Stegar klockan. fixedStep används vid inspelning bild för bild. */
@@ -366,7 +382,7 @@ export class CityRenderer {
 
     cull() {
         if (!this.field) return;
-        const { x, z } = this.camera.position;
+        const x = this.camera.position.x, z = this.camera.position.z * this.flip;
         const view = this.quality.viewDistance;
         // Lådorna i fjärran får synas en bit bortom siktavståndet för detaljer.
         this.field.update(x, z, this.quality, view * 1.6);
@@ -389,8 +405,9 @@ export class CityRenderer {
 
     render(state) {
         const r = this.renderer;
-        const x = state?.x ?? this.camera.position.x, z = state?.z ?? this.camera.position.z;
-        this.atmosphere.update(this.camera, x, z, state?.heading || 0, this.time, this.dt);
+        const x = state?.x ?? this.camera.position.x, z = state?.z ?? this.camera.position.z * this.flip;
+        const heading = state?.heading || 0;
+        this.atmosphere.update(this.camera, x, z * this.flip, this.flip < 0 ? Math.PI - heading : heading, this.time, this.dt);
         this.cull();
         this.lights?.update(x, z, this.dt);
         this.rain.update();

@@ -10,7 +10,7 @@ import { buildLandmarkDetails } from './landmarks.js';
 import { addSiteFence, addSiteSign } from './props.js';
 
 // På smala skärmar får knapparna en egen rad ovanför körpanelen.
-function controlsHost() {
+export function controlsHost() {
     const panel = document.querySelector('#drive-hud > div');
     if (!panel) return null;
     const host = document.createElement('div');

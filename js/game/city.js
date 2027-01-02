@@ -9,6 +9,9 @@
  * i staden och exploateringsområden utanför.
  */
 
+import { NEW_CITY, canDriveNew, createNewCar, installNewCity } from './new-city/adapter.js';
+import { groundAt as newGroundAt } from './new-city/map.js';
+
 export const ROAD_HALF_WIDTH = 5.2;
 export const PLOT_REACH = 16;
 export const PLOT_GUIDE_REACH = 220;
@@ -96,6 +99,9 @@ export const CAR_START = { x: 6, z: 72, heading: Math.PI / 2, speed: 0 };
 /** Järnvägsbron väster om Vasagatan. Ändarna ligger på land, däcket går över vatten. */
 export const RAIL_BRIDGE = { x: -26, z0: -23.5, z1: 48, halfWidth: 1.6 };
 
+// ?stad=ny byter till kartan i verklig skala innan vägnätet byggs.
+if (NEW_CITY) installNewCity({ CITY_PLOTS, ROADS, LANDMASSES, LANDMARKS, CAR_START });
+
 export function distToSegment(px, pz, road) {
     const point = nearestPointOnRoad(px, pz, road);
     return Math.hypot(px - point.x, pz - point.z);
@@ -115,6 +121,7 @@ export function onRoad(x, z, roads = ROADS) {
 }
 
 export function isLand(x, z) {
+    if (NEW_CITY) return !!newGroundAt(x, z);
     return LANDMASSES.some((land) => {
         const nx = (x - land.x) / land.rx;
         const nz = (z - land.z) / land.rz;
@@ -156,6 +163,7 @@ export function onPlotApron(x, z, plotId) {
 }
 
 export function canDriveTo(x, z) {
+    if (NEW_CITY) return canDriveNew(x, z);
     if (onRoad(x, z)) return true;
     return Object.keys(CITY_PLOTS).some((id) => onPlotApron(x, z, id));
 }
@@ -230,6 +238,7 @@ export function plotGuide(x, z, heading = 0, maxDistance = PLOT_GUIDE_REACH) {
 }
 
 export function createCar(saved) {
+    if (NEW_CITY) return createNewCar(saved);
     const start = { ...CAR_START };
     if (!saved) return start;
     const x = Number(saved.x);
@@ -245,6 +254,11 @@ export function createCar(saved) {
 }
 
 export function stepCar(car, input, dt) {
+    if (NEW_CITY) return { ...stepLegacyCar(car, input, dt), map: 'ny' };
+    return stepLegacyCar(car, input, dt);
+}
+
+function stepLegacyCar(car, input, dt) {
     const throttle = input?.throttle || 0;
     const steer = input?.steer || 0;
     const brake = !!input?.brake;

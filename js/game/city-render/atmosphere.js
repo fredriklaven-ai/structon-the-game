@@ -174,7 +174,8 @@ const ORIGIN = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Atmosphere {
-    constructor(scene, renderer, moodId = DEFAULT_MOOD) {
+    constructor(scene, renderer, moodId = DEFAULT_MOOD, { flipZ = false } = {}) {
+        this.flipZ = flipZ;
         this.scene = scene;
         this.renderer = renderer;
         this.mixer = new MoodMixer(moodId);
@@ -245,7 +246,8 @@ export class Atmosphere {
 
     apply(m) {
         const u = sharedUniforms;
-        set3(u.uSunDir, sunVector(m.azimuth, m.elevation));
+        const azimuth = this.flipZ ? 180 - m.azimuth : m.azimuth;
+        set3(u.uSunDir, sunVector(azimuth, m.elevation));
         set3(u.uZenith, m.zenith);
         set3(u.uHorizon, m.horizon);
         set3(u.uSunHaze, m.haze);
@@ -266,7 +268,7 @@ export class Atmosphere {
         s.uCover.value = m.cloudCover;
         s.uDisc.value = m.sunDisc;
 
-        this.lightDir.set(...sunVector(m.azimuth, m.lightElevation));
+        this.lightDir.set(...sunVector(azimuth, m.lightElevation));
         this.sun.color.setRGB(...m.sunColor);
         this.sun.intensity = m.sunIntensity;
         this.sun.shadow.intensity = 1 - m.rain * 0.5;

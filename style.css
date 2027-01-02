@@ -756,7 +756,7 @@ body.drive-mode #btn-clear {
     left: 16px;
     right: 16px;
     bottom: 18px;
-    z-index: 20;
+    z-index: 60;
     display: none;
     align-items: flex-end;
     justify-content: space-between;
@@ -800,6 +800,10 @@ body.drive-mode #btn-clear {
     flex-direction: column;
     gap: 8px;
     pointer-events: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
 }
 
 .plot-map[hidden] {
@@ -1413,13 +1417,20 @@ input[type="range"]::-webkit-slider-thumb {
     opacity: 0;
     pointer-events: none;
     transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    z-index: 50;
+    z-index: 70;
     white-space: nowrap;
 }
 
 .toast.show {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 640px) and (min-height: 421px) {
+    body.plot-map-open .toast {
+        top: auto;
+        bottom: 168px;
+    }
 }
 
 /* =========================================================
@@ -1519,6 +1530,25 @@ input[type="range"]::-webkit-slider-thumb {
         max-height: calc(100dvh - 16px);
         padding: 12px;
         gap: 8px;
+    }
+    .plot-map {
+        top: 44px;
+        left: 10px;
+        right: auto;
+        width: min(292px, calc(100vw - 168px));
+        max-height: calc(100dvh - 44px - 124px);
+        padding: 8px;
+        gap: 6px;
+    }
+    .plot-map canvas {
+        height: 118px;
+    }
+    .plot-map-legend {
+        max-height: none;
+        overflow: visible;
+    }
+    .plot-map-note {
+        font-size: 10px;
     }
     .report-header { padding: 8px; }
     .report-header h2 { font-size: 14px; }

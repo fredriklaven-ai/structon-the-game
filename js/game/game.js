@@ -517,6 +517,7 @@ export class StructonGame {
         const button = document.getElementById('drive-map-btn');
         if (panel) panel.hidden = !this.plotMapOpen;
         if (button) button.innerText = this.plotMapOpen ? 'Stäng karta' : 'Karta';
+        document.body.classList.toggle('plot-map-open', this.plotMapOpen);
         if (this.plotMapOpen) this.renderPlotMap();
     }
 

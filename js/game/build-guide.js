@@ -45,11 +45,19 @@ function runOf(member) {
     return Math.hypot(dx, dz);
 }
 
-export function classifyFrame(members) {
+function isGroundFoundation(member, surfaceY) {
+    if (!isFoundation(member)) return false;
+    const groundA = Number(surfaceY(member.nodeA.x)) || 0;
+    const groundB = Number(surfaceY(member.nodeB.x)) || 0;
+    const above = Math.max((member.nodeA.y ?? 0) - groundA, (member.nodeB.y ?? 0) - groundB);
+    return above < 0.8;
+}
+
+export function classifyFrame(members, surfaceY = () => 0) {
     let columns = 0;
     let beams = 0;
     for (const member of liveMembers(members)) {
-        if (isPile(member) || isFoundation(member) || isBrace(member)) continue;
+        if (isPile(member) || isBrace(member) || isGroundFoundation(member, surfaceY)) continue;
         const rise = riseOf(member);
         const run = runOf(member);
         if (rise >= 0.8 && rise >= run) columns += 1;
@@ -113,9 +121,9 @@ function constraintAdvice(reason, input) {
     }
     if (/mellan pelare/i.test(reason)) {
         return {
-            next: `${reason} Flytta isär pelarna så avståndet blir större.`,
-            recommendTool: 'column',
-            recommendMaterial: columnMaterial
+            next: `${reason} Välj Riv, ta bort en pelare som står för nära, och res den igen längre bort.`,
+            recommendTool: 'delete',
+            recommendMaterial: null
         };
     }
     if (/starkare stomme/i.test(reason)) {
@@ -138,7 +146,7 @@ function constraintAdvice(reason, input) {
  */
 export function buildGuide(input = {}) {
     const members = input.members || [];
-    const frame = classifyFrame(members);
+    const frame = classifyFrame(members, input.surfaceY);
     const measured = measureFrame(members, input.surfaceY);
     const height = members.length ? measured.height : (Number(input.buildingHeight) || 0);
     const depth = members.length ? measured.depth : (Number(input.buildingDepth) || 0);

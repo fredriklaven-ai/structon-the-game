@@ -147,6 +147,46 @@ test('grund och påle räknas inte som balk eller pelare', () => {
     assert.equal(afterColumn.id, 'beam');
 });
 
+test('en upphöjd betongkoppling räknas som balk', () => {
+    const members = [
+        { ...member(node(0, 0), node(0, 3)), materialKey: 'column_wood', material: { isColumn: true } },
+        { ...member(node(4, 0), node(4, 3)), materialKey: 'column_wood', material: { isColumn: true } },
+        { ...member(node(0, 3), node(4, 3)), materialKey: 'concrete_cast', material: { isFoundation: true } }
+    ];
+    assert.equal(classifyFrame(members).beams, 1);
+    const guide = buildGuide({
+        members,
+        targetHeight: 6.4,
+        orderedMaterials: ['column_wood', 'wood', 'concrete_cast']
+    });
+    assert.notEqual(guide.id, 'beam');
+});
+
+test('för tätt pelaravstånd ber om att riva och resa om', () => {
+    const members = [
+        member(node(0, 0, 0), node(0, 6.4, 0)),
+        member(node(2, 0, 0), node(2, 6.4, 0)),
+        member(node(0, 0, 4), node(0, 6.4, 4)),
+        member(node(2, 0, 4), node(2, 6.4, 4)),
+        member(node(0, 6.4, 0), node(2, 6.4, 0)),
+        member(node(0, 6.4, 4), node(2, 6.4, 4)),
+        member(node(0, 6.4, 0), node(0, 6.4, 4)),
+        member(node(2, 6.4, 0), node(2, 6.4, 4))
+    ];
+    const guide = buildGuide({
+        developmentMode: true,
+        orderedMaterials: ['column_wood', 'wood'],
+        members,
+        targetHeight: 6.4,
+        plot,
+        use: villa
+    });
+    assert.equal(guide.ready, false);
+    assert.equal(guide.recommendTool, 'delete');
+    assert.match(guide.next, /Riv/);
+    assert.doesNotMatch(guide.next, /Flytta isär/);
+});
+
 test('en balk som lutar en meter räknas ändå som balk', () => {
     const members = [
         member(node(0, 0), node(0, 3)),

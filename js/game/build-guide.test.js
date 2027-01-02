@@ -187,6 +187,40 @@ test('för tätt pelaravstånd ber om att riva och resa om', () => {
     assert.doesNotMatch(guide.next, /Flytta isär/);
 });
 
+test('en lodrät betonggrund räknas inte som pelare', () => {
+    const wall = {
+        ...member(node(0, 0), node(0, 2)),
+        materialKey: 'concrete_cast',
+        material: { isFoundation: true }
+    };
+    assert.deepEqual(classifyFrame([wall]), { columns: 0, beams: 0 });
+    const guide = buildGuide({
+        members: [wall],
+        targetHeight: 6.4,
+        orderedMaterials: ['column_wood', 'wood', 'concrete_cast']
+    });
+    assert.equal(guide.id, 'column');
+});
+
+test('en enda pelare ber om en pelare till, inte om rivning', () => {
+    const members = [
+        member(node(0, 0, 0), node(0, 6.4, 0)),
+        member(node(0, 6.4, 0), node(0, 6.4, 4))
+    ];
+    const guide = buildGuide({
+        developmentMode: true,
+        orderedMaterials: ['column_wood', 'wood'],
+        members,
+        targetHeight: 6.4,
+        plot,
+        use: villa
+    });
+    assert.equal(guide.ready, false);
+    assert.equal(guide.recommendTool, 'column');
+    assert.match(guide.next, /pelare till/i);
+    assert.doesNotMatch(guide.next, /Riv/);
+});
+
 test('en balk som lutar en meter räknas ändå som balk', () => {
     const members = [
         member(node(0, 0), node(0, 3)),

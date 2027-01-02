@@ -3,7 +3,7 @@
  * och när huset är redo att analyseras. Ändrar inte byggreglerna.
  */
 
-import { checkDevelopmentConstraints } from './development.js';
+import { checkDevelopmentConstraints, columnBases } from './development.js';
 
 const HOW_TO = [
     'Nod: dra en pelare eller balk. Noderna skapas i ändarna och snäpper till närmaste meter. Ett tryck utan drag lämnar ingen nod.',
@@ -45,19 +45,26 @@ function runOf(member) {
     return Math.hypot(dx, dz);
 }
 
-function isGroundFoundation(member, surfaceY) {
+function isRaisedFoundationBeam(member, surfaceY) {
     if (!isFoundation(member)) return false;
+    const rise = riseOf(member);
+    const run = runOf(member);
+    if (!(run >= 0.8 && run > rise)) return false;
     const groundA = Number(surfaceY(member.nodeA.x)) || 0;
     const groundB = Number(surfaceY(member.nodeB.x)) || 0;
     const above = Math.max((member.nodeA.y ?? 0) - groundA, (member.nodeB.y ?? 0) - groundB);
-    return above < 0.8;
+    return above >= 0.8;
 }
 
 export function classifyFrame(members, surfaceY = () => 0) {
     let columns = 0;
     let beams = 0;
     for (const member of liveMembers(members)) {
-        if (isPile(member) || isBrace(member) || isGroundFoundation(member, surfaceY)) continue;
+        if (isPile(member) || isBrace(member)) continue;
+        if (isFoundation(member)) {
+            if (isRaisedFoundationBeam(member, surfaceY)) beams += 1;
+            continue;
+        }
         const rise = riseOf(member);
         const run = runOf(member);
         if (rise >= 0.8 && rise >= run) columns += 1;
@@ -120,6 +127,13 @@ function constraintAdvice(reason, input) {
         };
     }
     if (/mellan pelare/i.test(reason)) {
+        if (columnBases(input.members).length < 2) {
+            return {
+                next: `${reason} Res en pelare till, minst så långt bort som kravet säger.`,
+                recommendTool: 'column',
+                recommendMaterial: columnMaterial
+            };
+        }
         return {
             next: `${reason} Välj Riv, ta bort en pelare som står för nära, och res den igen längre bort.`,
             recommendTool: 'delete',

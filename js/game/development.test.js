@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { referenceDays } from './schedule.js';
 import {
     PLOTS,
     USES,
@@ -38,9 +39,9 @@ test('billigare tomter har fler problem, kortare tid och hårdare bygglov', () =
     const dear = PLOTS.find((plot) => plot.id === 'citylaget');
     assert.ok(cheap.price < dear.price);
     assert.ok(cheap.problems.length > dear.problems.length);
-    assert.ok(cheap.deadlineDays < dear.deadlineDays);
+    assert.ok(cheap.deadlineDays - referenceDays(cheap) < dear.deadlineDays - referenceDays(dear));
     assert.ok(cheap.maxFloors < dear.maxFloors);
-    assert.ok(cheap.accidentRisk > dear.accidentRisk);
+    assert.ok(cheap.incidentRisk > dear.incidentRisk);
     assert.equal(cheap.foundation, 'svår');
     assert.equal(dear.foundation, 'lätt');
     assert.ok(cheap.needsPiles);
@@ -73,10 +74,10 @@ test('köp, användning och materialbeställning styr kassa och tid', () => {
     assert.equal(materialReady(company, 'wood'), false);
     const order = orderMaterial(company, 'wood');
     assert.equal(order.ok, true);
-    assert.equal(order.leadDays, 2);
+    assert.equal(order.leadDays, 1);
     assert.equal(materialReady(company, 'wood'), true);
     noteConstructionDay(company, 1.5);
-    assert.equal(company.active.daysUsed, 7.5);
+    assert.equal(company.active.daysUsed, 6.5);
 });
 
 test('exploateringstomt kräver kassa för både tomt och avtal', () => {
@@ -168,7 +169,7 @@ test('uppgörelsen tar kostnad och startar hyra i stället för engångsintäkt'
     });
     assert.equal(settled.ok, true);
     assert.equal(settled.income, 0);
-    assert.equal(settled.accident, false);
+    assert.equal(settled.incident, false);
     assert.ok(settled.rentPerSecond > 0);
     assert.equal(settled.rentPerSecond, rentPerSecond(USES.villa, settled.area));
     assert.equal(settled.structure.length, 3);

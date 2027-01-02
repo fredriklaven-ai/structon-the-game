@@ -78,7 +78,7 @@ export const LAND = [
     rect(-200, 300, 330, 560, { id: 'solbacken', name: 'Solbacken', ground: 'grass' }),
     rect(330, 66, 500, 230, { id: 'hamnen', name: 'Hamnen', ground: 'asphalt' }),
     rect(20, -160, 160, -40, { id: 'gamla-stan', name: 'Gamla stan', ground: 'cobble' }),
-    rect(-160, -420, 240, -212, { id: 'sodermalm', name: 'Södermalm', ground: 'concrete' }),
+    rect(-180, -420, 240, -212, { id: 'sodermalm', name: 'Södermalm', ground: 'concrete' }),
     rect(-530, 90, -290, 260, { id: 'kungsholmen', name: 'Kungsholmen', ground: 'concrete' }),
     rect(-800, 70, -590, 280, { id: 'flygstraket', name: 'Flygstråket', ground: 'grass' }),
     rect(52, 30, 125, 78, { id: 'parken', name: 'Parken', ground: 'park' }),
@@ -88,7 +88,7 @@ export const LAND = [
 ];
 
 /** Spårområdet väster om stationen. Spårbron går över det på z = 165. */
-export const RAILWAY = rect(-170, -440, -112, 560, { tracks: [-160, -150, -132, -122] });
+export const RAILWAY = rect(-170, -420, -112, 560, { tracks: [-160, -150, -132, -122] });
 
 export const BOUNDS = rect(-820, -460, 520, 580);
 

@@ -210,17 +210,3 @@ export function createDriver(points, cruise = 12) {
         }
     };
 }
-
-/** Markhöjd under ett hjul: körbana, upphöjd trottoar eller mark. */
-export function surfaceHeight(x, z) {
-    let walk = false;
-    for (const r of ROADS) {
-        const rx = x - r.x1, rz = z - r.z1;
-        const along = rx * r.ux + rz * r.uz, across = Math.abs(rx * r.uz - rz * r.ux);
-        if (across > r.halfWidth + r.sidewalk) continue;
-        const out = Math.max(-along, along - r.len, 0);
-        if (out <= r.halfWidth && across <= r.halfWidth) return r.y1 + (r.y2 - r.y1) * Math.max(0, Math.min(1, along / r.len)) + 0.04;
-        if (r.kind !== 'rural' && out <= r.halfWidth + r.sidewalk) walk = true;
-    }
-    return walk ? 0.16 : 0;
-}

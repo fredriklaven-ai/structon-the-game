@@ -6,6 +6,8 @@
  * Kursen följer city.js: ökad kurs är en högersväng.
  */
 
+import { NEW_CITY } from './new-city/adapter.js';
+import { ROUTE_TUNING, goalSide as baySide, goalSiteOnNewMap } from './drive-hud/places.js';
 import { PLOT_REACH, ROADS, ROAD_HALF_WIDTH, canDriveTo, nearestPlot, onRoad, nearestPointOnRoad, plotSite } from './city.js';
 
 /** Hur långt från rutten bilen får komma innan en ny väg räknas fram. */
@@ -14,8 +16,8 @@ const TURN_ANGLE = 0.5;
 const UTURN_ANGLE = 2.3;
 const ALIGN_ANGLE = 1.0;
 /** Extra kostnad i meter, så att rutten väljer färre svängar och ogärna en U-sväng. */
-const TURN_COST = 14;
-const UTURN_COST = 14;
+const TURN_COST = NEW_CITY ? ROUTE_TUNING.turnCost : 14;
+const UTURN_COST = NEW_CITY ? ROUTE_TUNING.uturnCost : 14;
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const bearing = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -101,7 +103,7 @@ function withJoins(roads) {
     return [...roads, ...joins];
 }
 
-const NETWORK = buildNetwork(withJoins(ROADS));
+const NETWORK = buildNetwork(NEW_CITY ? ROADS : withJoins(ROADS));
 
 function snap(edge, x, z) {
     const p = nearestPointOnRoad(x, z, edge.segment);
@@ -178,8 +180,8 @@ function measure(points) {
  */
 /** Målet är ett tomt-id eller en valfri plats { id, name, x, z, radius }. */
 const isPlace = (goal) => !!goal && typeof goal === 'object';
-const goalSite = (goal) => (isPlace(goal) ? goal : plotSite(goal));
-const goalReach = (goal) => (isPlace(goal) ? (goal.radius || 10) : PLOT_REACH);
+const goalSite = (goal) => (NEW_CITY ? goalSiteOnNewMap(goal) : isPlace(goal) ? goal : plotSite(goal));
+const goalReach = (goal) => (isPlace(goal) ? (goal.radius || 10) : NEW_CITY ? ROUTE_TUNING.reach : PLOT_REACH);
 
 export function findRoute(from, plotId) {
     const site = goalSite(plotId);
@@ -274,6 +276,7 @@ export function findRoute(from, plotId) {
         const delta = angleDelta(bearing(points[points.length - 2], end), bearing(end, site));
         if (Math.abs(delta) >= TURN_ANGLE) goalSide = delta > 0 ? 'right' : 'left';
     }
+    if (NEW_CITY && points.length >= 2) goalSide = baySide(plotId, bearing(points[points.length - 2], points[points.length - 1]));
     return { plotId: isPlace(plotId) ? null : plotId, points, cumulative, length, arrival, turns, goalSide };
 }
 
@@ -318,6 +321,7 @@ export function remainingPoints(route, along) {
 
 export function formatDistance(meters) {
     const value = Math.max(0, meters);
+    if (value >= 1000) return `${(value / 1000).toFixed(1).replace('.', ',')}\u00a0km`;
     return `${value >= 20 ? Math.round(value / 5) * 5 : Math.max(1, Math.round(value))}\u00a0m`;
 }
 
@@ -356,7 +360,7 @@ export function nextManeuver(route, car, along) {
         const text = toTurn < now ? `Sväng ${SIDE_TEXT[turn.side]} nu` : `Sväng ${SIDE_TEXT[turn.side]} om ${formatDistance(toTurn)}`;
         return { kind: turn.side, distance: toTurn, text };
     }
-    if (remaining < 30) {
+    if (remaining < (NEW_CITY ? ROUTE_TUNING.arriveWithin : 30)) {
         const where = route.goalSide ? ` till ${SIDE_TEXT[route.goalSide]}` : ' rakt fram';
         return { kind: 'arrive', side: route.goalSide, distance: remaining, text: `Målet${where} om ${formatDistance(remaining)}` };
     }
@@ -374,6 +378,10 @@ function plan(plotId, car) {
 }
 
 export function hasArrived(car, plotId) {
+    if (NEW_CITY) {
+        const site = goalSite(plotId);
+        return !!car && !!site && dist(car, site) <= goalReach(plotId);
+    }
     if (isPlace(plotId)) return !!car && dist(car, plotId) <= goalReach(plotId);
     return !!car && nearestPlot(car.x, car.z)?.id === plotId;
 }
@@ -398,7 +406,7 @@ export function updateNavigation(nav, car) {
     // Nära starten får bilen mer utrymme att vända innan vägen räknas om.
     const limit = nav.best < 12 ? OFF_ROUTE_LIMIT + 10 : OFF_ROUTE_LIMIT;
     const offRoute = spot.offset > limit && onRoad(car.x, car.z);
-    const backtracked = nav.best - spot.along > 14;
+    const backtracked = nav.best - spot.along > (NEW_CITY ? ROUTE_TUNING.backtrack : 14);
     if (offRoute || backtracked) {
         const fresh = plan(goal, car);
         if (fresh) {

@@ -3,6 +3,7 @@
  * dialog och telefon och leder spelaren till nästa mål.
  */
 
+import { prepareDeparture, storyOptions, talkHeld } from './drive-hud/story-link.js';
 import { createEventBus } from './events.js';
 import { connectMissions, loadMissions, worldFromGame } from './mission-bridge.js';
 import { noticeMarkup, objectiveMarkup, objectiveModel, phoneMarkup, rewardNotice, routeGoal, sceneMarkup, subtitleMarkup, waitingForTalk } from './mission-hud.js';
@@ -40,13 +41,12 @@ export class Story {
         root.hidden = true;
         root.innerHTML = `
             <section class="st-goal" id="story-goal" aria-label="Uppdrag" hidden></section>
-            <button type="button" class="st-phone-btn" data-story="phone" aria-expanded="false" hidden></button>
             <div class="st-notice" role="status" hidden></div>
             <div class="st-sub" id="story-sub" aria-live="polite" hidden></div>
             <aside class="st-phone" id="story-phone" aria-label="Telefon" hidden></aside>
             <div class="st-scene" id="story-scene" hidden></div>`;
         const q = (s) => root.querySelector(s);
-        this.el = { goal: q('.st-goal'), phoneBtn: q('.st-phone-btn'), notice: q('.st-notice'), sub: q('.st-sub'), phone: q('.st-phone'), scene: q('.st-scene') };
+        this.el = { goal: q('.st-goal'), notice: q('.st-notice'), sub: q('.st-sub'), phone: q('.st-phone'), scene: q('.st-scene') };
         root.addEventListener('click', (e) => this.onClick(e));
         document.body.append(root);
         window.addEventListener('keydown', (e) => this.onKey(e), true);
@@ -63,7 +63,7 @@ export class Story {
             this.notices.push({ kicker: `Uppdrag ${n}`, title: e.title, missionId: e.missionId });
         });
         events.on('story_finished', () => this.notices.push({ kicker: 'Akt I', title: 'Akt I är klar', text: 'Kör fritt. Fortsättningen kommer senare.' }));
-        this.link = connectMissions(data, this.game.company, this.game.events, { events, world: () => this.world(), awaitBriefing: true });
+        this.link = connectMissions(data, this.game.company, this.game.events, { events, world: () => this.world(), awaitBriefing: true, ...storyOptions(this.game, events) });
         this.engine = this.link.engine;
         if (this.wanted) this.begin();
     }
@@ -85,6 +85,7 @@ export class Story {
         if (!this.engine) return;
         this.routeKey = null;
         this.engine.start(this.world());
+        prepareDeparture(this.game, this.engine);
         this.syncRoute();
         this.flush();
     }
@@ -144,6 +145,8 @@ export class Story {
         }
         this.root.hidden = false;
         if (!this.inMenu && !this.phoneOpen && !document.hidden) this.engine.update(dt, this.world());
+        if (this.cut && !this.engine.blocking) { this.cut = false; if (prepareDeparture(this.game, this.engine)) this.routeKey = null; }
+        if (this.scene) this.cut = true;
         this.syncRoute();
         this.syncHold();
         if (this.deferred && !this.engine.blocking && !waitingForTalk(this.engine)) {
@@ -212,7 +215,7 @@ export class Story {
 
     render() {
         const g = this.game;
-        const now = this.inMenu ? null : this.engine.current;
+        const now = this.inMenu || talkHeld(this.engine) ? null : this.engine.current;
         const scene = now?.blocking ? now : null;
         const driving = g.gameState === 'drive' && !shown('market-modal');
         const building = ['build', 'cladding', 'test'].includes(g.gameState) && !!g.currentLevel?.development;
@@ -226,29 +229,18 @@ export class Story {
         document.body.classList.toggle('st-routing', !!g.navigation?.story);
 
         const top = (document.querySelector('.top-hud')?.getBoundingClientRect().bottom || 70) + 10;
-        let hud = driving ? document.getElementById('drive-hud')?.getBoundingClientRect().top : null;
-        if (hud && window.innerWidth > 760) {
-            // På bred skärm räcker det att gå fri från knapparna i mitten.
-            const tops = ['drive-plot-btn', 'drive-map-btn'].filter(shown).map((id) => document.getElementById(id).getBoundingClientRect().top);
-            hud = Math.min(window.innerHeight, ...tops);
-        }
+        // Under körning sköter kör-HUD:en mål, telefon och placering.
         const dock = !driving ? document.querySelector('.bottom-dock')?.getBoundingClientRect().top : null;
-        const edge = hud || dock || window.innerHeight;
+        const edge = dock || window.innerHeight;
         this.css('--st-top', `${Math.round(top)}px`);
         this.css('--st-bottom', `${Math.round(Math.max(16, window.innerHeight - edge + 12))}px`);
 
-        const nav = g.navigation?.story ? g.navigation : null;
-        const model = (driving || building) && !scene && !g.plotCard.isOpen
-            ? objectiveModel(this.engine, { driving, car: g.company.car, nav, testing: g.gameState !== 'build' }) : null;
+        const model = building && !scene && !g.plotCard.isOpen
+            ? objectiveModel(this.engine, { driving, car: g.company.car, nav: null, testing: g.gameState !== 'build' }) : null;
         this.paint('goal', objectiveMarkup(model));
-        if (g.navigation && !g.navigation.story && model) this.css('--st-goal-h', `${this.el.goal.offsetHeight + 8}px`);
 
-        const unread = this.engine.state.inbox.filter((m) => !m.read).length;
-        this.paint('phoneBtn', driving && !scene && !g.plotCard.isOpen
-            ? `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>Telefon${unread ? `<b>${unread}</b>` : ''}` : '');
-        this.el.phoneBtn.setAttribute('aria-expanded', String(this.phoneOpen));
-
-        this.paint('sub', now && !scene && !this.phoneOpen ? subtitleMarkup(now) : '');
+        const sub = now && !scene && !this.phoneOpen ? now : null;
+        this.paint('sub', !sub ? '' : driving && this.hud ? this.hud.subtitle(sub, this.engine, this.large) : subtitleMarkup(sub));
         this.el.sub.dataset.channel = now?.channel || '';
 
         if (this.phoneOpen && (!driving || scene)) this.phoneOpen = false;

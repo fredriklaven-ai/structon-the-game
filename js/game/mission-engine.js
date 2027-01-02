@@ -88,8 +88,11 @@ export class MissionEngine {
      * @param company företaget; tillståndet sparas i company.story
      * @param options.events buss för motorns egna händelser (story_*)
      * @param options.locate uppslag av platser, för andra kartor
+     * @param options.skipScenes scener som inte spelas på den här kartan
      */
-    constructor(data, company, { events = createEventBus(), locate = resolveLocation, optionalEvents = true, awaitBriefing = false } = {}) {
+    constructor(data, company, { events = createEventBus(), locate = resolveLocation, optionalEvents = true, awaitBriefing = false, pacing = null, skipScenes = [] } = {}) {
+        this.pacing = pacing;
+        this.skipScenes = new Set(skipScenes);
         this.awaitBriefing = awaitBriefing;
         this.data = data;
         this.company = company;
@@ -113,8 +116,9 @@ export class MissionEngine {
         const s = { ...fresh, ...saved };
         for (const key of ['completed', 'unlocked', 'seen', 'queue', 'inbox', 'oaths']) s[key] = list(s[key]);
         s.flags = obj(s.flags);
-        s.queue = s.queue.filter((q) => this.scenes.has(q?.id));
-        if (!this.scenes.has(s.current?.id)) s.current = null;
+        const known = (q) => this.scenes.has(q?.id) && !this.skipScenes.has(q.id);
+        s.queue = s.queue.filter(known);
+        if (!known(s.current)) s.current = null;
         if (s.missionId && !this.missions.has(s.missionId)) Object.assign(s, { missionId: null, step: 0, entered: false });
         if (!Number.isInteger(s.step) || s.step < 0) s.step = 0;
         if (s.finished && this.nextMission()) s.finished = false; // Nya uppdrag har tillkommit.
@@ -208,7 +212,8 @@ export class MissionEngine {
         if (world) this.world = world;
         if (!this.state.started) return;
         const now = this.current;
-        if (now && !now.blocking && now.line) {
+        const held = !!this.pacing?.hold(this, dt);
+        if (now && !now.blocking && now.line && !held) {
             this.timer += dt;
             if (this.timer >= now.duration) this.advance();
         }
@@ -220,6 +225,7 @@ export class MissionEngine {
         if (!entry) return false;
         const script = this.script(entry);
         if (script[entry.index]?.choice) return false;
+        if (this.pacing?.holds(this)) { this.pacing.release(); return true; }
         this.timer = 0;
         entry.index += 1;
         if (entry.index >= script.length) this.endScene();
@@ -232,6 +238,7 @@ export class MissionEngine {
     skip() {
         const entry = this.state.current;
         if (!entry) return false;
+        this.pacing?.release();
         const script = this.script(entry);
         const stop = script.findIndex((item, i) => i >= entry.index && item.choice);
         this.timer = 0;
@@ -307,6 +314,7 @@ export class MissionEngine {
     changed() { this.events.emit('story_changed', {}); }
 
     canPlay(scene, missionId) {
+        if (this.skipScenes.has(scene.id)) return false;
         const once = missionId ? scene.once !== false : !!scene.once;
         if (once && this.state.seen.includes(scene.id)) return false;
         return ![this.state.current, ...this.state.queue].some((e) => e?.id === scene.id);
@@ -501,7 +509,9 @@ export class MissionEngine {
         const entry = [s.current, ...s.queue].find((e) => e && e.missionId === s.missionId && this.mustFinish(this.sceneOf(e)));
         if (!entry || !o) return null;
         const scene = this.sceneOf(entry);
-        if (entry === s.current && entry.index >= this.script(entry).length - 1) {
+        const lines = this.script(entry).map((item) => item.line);
+        const reveal = this.pacing ? this.pacing.revealIndex(scene, lines) : lines.length - 1;
+        if (entry === s.current && entry.index >= reveal && !this.pacing?.holds(this)) {
             const at = this.location(o.locationId);
             const car = this.world?.car || this.company.car;
             if (!at || !car || Math.hypot(car.x - at.x, car.z - at.z) > at.radius) return null;

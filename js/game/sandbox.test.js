@@ -72,4 +72,10 @@ test('undo behåller en bruten balk och väljer ersättningen vid samma spann', 
     ]);
     assert.equal(rebuilt.length, 1);
     assert.equal(rebuilt[0].materialKey, 'steel');
+    const revivedThenReplaced = historyMemberRecords(nodes, [
+        { nodeA: a, nodeB: b, materialKey: 'column_wood', isBroken: false },
+        { nodeA: a, nodeB: b, materialKey: 'wood', isBroken: false }
+    ]);
+    assert.equal(revivedThenReplaced.length, 1);
+    assert.equal(revivedThenReplaced[0].materialKey, 'wood');
 });

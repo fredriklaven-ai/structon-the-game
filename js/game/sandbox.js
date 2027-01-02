@@ -52,12 +52,13 @@ export function historyMemberRecords(nodes, members) {
         const hi = Math.max(a, b);
         const key = `${lo}|${hi}`;
         const prev = bySpan.get(key);
-        if (!prev || (prev.broken && !member.isBroken)) {
+        const intact = !member.isBroken;
+        if (!prev || intact) {
             bySpan.set(key, {
                 nodeAIdx: a,
                 nodeBIdx: b,
                 materialKey: member.materialKey,
-                broken: !!member.isBroken
+                broken: !intact
             });
         }
     }

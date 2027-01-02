@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
 import { MATERIALS } from '../engine/materials.js';
-import { playerBuildingSpec, structureBounds } from './development.js';
+import { frameFloorLevels, playerBuildingSpec, structureBounds } from './development.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -1231,15 +1231,8 @@ export class CityView {
         yard.receiveShadow = true;
         group.add(yard);
 
-        const levels = new Set([0]);
-        for (const bar of built.bars || []) {
-            if (String(bar.materialKey || '').startsWith('pile')) continue;
-            if (Math.abs(bar.by - bar.ay) > 0.25) continue;
-            const y = (bar.ay + bar.by) / 2;
-            if (y > 0.35) levels.add(Math.round(y * 10) / 10);
-        }
         const slabMat = new THREE.MeshStandardMaterial({ color: '#cfc6b8', roughness: 0.86 });
-        for (const y of levels) {
+        for (const y of frameFloorLevels(built.bars)) {
             const slab = new THREE.Mesh(
                 new THREE.BoxGeometry(built.width, 0.12, built.depth),
                 slabMat
@@ -1247,6 +1240,7 @@ export class CityView {
             slab.position.set(ox, y + 0.02, oz);
             slab.castShadow = true;
             slab.receiveShadow = true;
+            slab.userData.frameSlab = y;
             group.add(slab);
         }
         this._addPlayerFrame(group, built.bars, ox, oz);

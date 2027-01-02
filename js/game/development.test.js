@@ -27,6 +27,7 @@ import {
     structureGroundY,
     frameHeight,
     frameColumnSpacing,
+    frameFloorLevels,
     playerBuildingSpec,
     normalizeCompletedItem,
     isProjectStarted
@@ -339,6 +340,53 @@ test('stadshuset följer den resta stommens höjd, djup och pelaravstånd', () =
     assert.equal(highSpec.bars.length, highSnap.length);
     const generic = playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure: [] }, { site: 'exploatering' });
     assert.equal(generic.fromFrame, false);
+});
+
+test('sparad stomme behåller senare balkar och tak', () => {
+    const members = [];
+    for (let i = 0; i < 180; i++) {
+        members.push({
+            materialKey: i === 179 ? 'wood' : 'column_wood',
+            nodeA: { x: i, y: 0, z: 0 },
+            nodeB: { x: i, y: i === 179 ? 0 : 3.2, z: 0 }
+        });
+    }
+    const snap = structureSnapshot(members);
+    assert.equal(snap.length, 180);
+    assert.equal(snap[179].ay, 0);
+    assert.equal(snap[179].by, 0);
+    assert.equal(snap[179].materialKey, 'wood');
+});
+
+test('bjälklag läggs bara där stommen har balkar i båda riktningarna', () => {
+    const bars = [
+        { ax: -2, ay: 3.2, az: 0, bx: 2, by: 3.2, bz: 0, materialKey: 'wood' },
+        { ax: -2, ay: 3.2, az: 0, bx: -2, by: 3.2, bz: 4, materialKey: 'wood' },
+        { ax: -2, ay: 6.4, az: 0, bx: 2, by: 6.4, bz: 0, materialKey: 'wood' },
+        { ax: -2, ay: 6.4, az: 0, bx: -2, by: 6.4, bz: 4, materialKey: 'wood' },
+        { ax: -0.6, ay: 2.1, az: 0, bx: 0.6, by: 2.1, bz: 0, materialKey: 'wood' },
+        { ax: -2, ay: 4.8, az: 0, bx: 2, by: 4.8, bz: 0, materialKey: 'wood' },
+        { ax: -2, ay: 3.2, az: 4, bx: 2, by: 3.5, bz: 4, materialKey: 'wood' },
+        { ax: 2, ay: 3.5, az: 0, bx: 2, by: 3.5, bz: 4, materialKey: 'wood' }
+    ];
+    assert.deepEqual(frameFloorLevels(bars), [0, 3.3, 6.4]);
+});
+
+test('smal stomme får inte bredare bjälklag än de resta medlemmarna', () => {
+    const structure = [
+        { ax: -3, ay: 0, az: 0, bx: 3, by: 0, bz: 0, materialKey: 'wood' },
+        { ax: -3, ay: 0, az: 0.8, bx: 3, by: 0, bz: 0.8, materialKey: 'wood' },
+        { ax: -3, ay: 0, az: 0, bx: -3, by: 3.2, bz: 0, materialKey: 'column_wood' },
+        { ax: 3, ay: 0, az: 0.8, bx: 3, by: 3.2, bz: 0.8, materialKey: 'column_wood' },
+        { ax: -3, ay: 3.2, az: 0, bx: 3, by: 3.2, bz: 0, materialKey: 'wood' },
+        { ax: -3, ay: 3.2, az: 0, bx: -3, by: 3.2, bz: 0.8, materialKey: 'wood' }
+    ];
+    const spec = playerBuildingSpec({ useId: 'villa', floors: 2, area: 48, structure }, { site: 'exploatering' });
+    assert.equal(spec.fromFrame, true);
+    assert.equal(spec.width, 6);
+    assert.equal(spec.depth, 0.8);
+    const barDepth = Math.max(...spec.bars.flatMap((bar) => [bar.az, bar.bz])) - Math.min(...spec.bars.flatMap((bar) => [bar.az, bar.bz]));
+    assert.equal(spec.depth, barDepth);
 });
 
 test('pålad stomme lyfts inte ovanför fasaden', () => {

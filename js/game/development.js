@@ -565,10 +565,11 @@ export function settleProject({ plot, use, stats, members, daysUsed, structureCo
     const overrun = projectHit ? Math.round(siteCost * 0.14) : 0;
     const accident = rng() < plot.accidentRisk;
     const structuralOk = (stats?.brokenMembersCount || 0) === 0 && (stats?.maxStressRatio || 0) <= 0.9;
-    const income = check.ok && structuralOk && !accident ? Math.round(area * use.incomePerM2) : 0;
+    const ok = check.ok && structuralOk && !accident && lateDays <= 8;
+    const income = ok ? Math.round(area * use.incomePerM2) : 0;
     const totalCost = Math.round((structureCost || 0) + siteCost + delayCost + overrun);
     return {
-        ok: check.ok && structuralOk && !accident && lateDays <= 8,
+        ok,
         reasons: [
             ...check.reasons,
             structuralOk ? null : 'Konstruktionen klarade inte lastprovet.',

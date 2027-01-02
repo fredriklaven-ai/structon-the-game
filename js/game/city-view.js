@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
-import { playerBuildingSpec } from './development.js';
+import { MATERIALS } from '../engine/materials.js';
+import { frameFloorLevels, playerBuildingSpec, structureBounds } from './development.js';
 
 const SIDEWALK = 2.35;
 const CURB = 0.16;
@@ -1058,8 +1059,9 @@ export class CityView {
         const site = CITY_PLOTS[id];
         const group = this.plotGroups[id];
         if (!site || !group) return;
+        const frame = structureBounds(completed?.structure);
         const look = completed
-            ? `done:${completed.useId || 'villa'}:${completed.floors || 0}:${completed.area || 0}`
+            ? `done:${completed.useId || 'villa'}:${(completed.structure || []).length}:${frame.width.toFixed(1)}:${frame.depth.toFixed(1)}:${frame.height.toFixed(1)}`
             : 'open';
         if (this.plotLooks[id] === look) return;
         this.plotLooks[id] = look;
@@ -1140,6 +1142,10 @@ export class CityView {
 
     _addFinishedHouse(group, site, completion, id) {
         const built = playerBuildingSpec(completion, site);
+        if (built.fromFrame) {
+            this._addFrameHouse(group, site, built);
+            return;
+        }
         const fallback = this._finishedHouseSpec(completion?.useId || 'villa', site);
         const w = built.width || fallback.w;
         const d = built.depth || fallback.d;
@@ -1213,9 +1219,35 @@ export class CityView {
         this._addPlayerFrame(group, built.bars, ox, oz);
     }
 
+    _addFrameHouse(group, site, built) {
+        const point = plotBuildingPoint(site);
+        const ox = point ? point.x - site.x : 0;
+        const oz = point ? point.z - site.z : 0;
+        const yard = new THREE.Mesh(
+            new THREE.BoxGeometry(site.site === 'demolished' ? 7.2 : 16, 0.08, site.site === 'demolished' ? 6.6 : 12),
+            new THREE.MeshStandardMaterial({ color: '#6d8a52', roughness: 1 })
+        );
+        yard.position.set(ox, 0.04, oz);
+        yard.receiveShadow = true;
+        group.add(yard);
+
+        const slabMat = new THREE.MeshStandardMaterial({ color: '#cfc6b8', roughness: 0.86 });
+        for (const y of frameFloorLevels(built.bars)) {
+            const slab = new THREE.Mesh(
+                new THREE.BoxGeometry(built.width, 0.12, built.depth),
+                slabMat
+            );
+            slab.position.set(ox, y + 0.02, oz);
+            slab.castShadow = true;
+            slab.receiveShadow = true;
+            slab.userData.frameSlab = y;
+            group.add(slab);
+        }
+        this._addPlayerFrame(group, built.bars, ox, oz);
+    }
+
     _addPlayerFrame(group, bars, ox = 0, oz = 0) {
         if (!bars?.length) return;
-        const mat = new THREE.MeshStandardMaterial({ color: '#3b3f46', roughness: 0.48, metalness: 0.28 });
         const up = new THREE.Vector3(0, 0, 1);
         for (const bar of bars) {
             const dx = bar.bx - bar.ax;
@@ -1223,10 +1255,18 @@ export class CityView {
             const dz = bar.bz - bar.az;
             const len = Math.hypot(dx, dy, dz);
             if (len < 0.18) continue;
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, len), mat);
+            const key = bar.materialKey || 'wood';
+            const thick = key.startsWith('pile') ? 0.2 : key.includes('column') ? 0.26 : key.includes('strut') ? 0.12 : 0.16;
+            const mat = new THREE.MeshStandardMaterial({
+                color: MATERIALS[key]?.color || '#8a6232',
+                roughness: 0.55,
+                metalness: key.includes('steel') ? 0.35 : 0.04
+            });
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(thick, thick, len), mat);
             mesh.position.set((bar.ax + bar.bx) / 2 + ox, (bar.ay + bar.by) / 2, (bar.az + bar.bz) / 2 + oz);
             mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(dx, dy, dz).normalize());
             mesh.castShadow = true;
+            mesh.userData.frameMember = key;
             group.add(mesh);
         }
     }

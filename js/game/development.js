@@ -9,7 +9,6 @@ export const STARTING_CASH = 2500000;
 export const FLOOR_HEIGHT = 3.2;
 /** Andel av försäljningsvärdet som hyra ger per sekund i staden. */
 export const RENT_RATE = 0.0004;
-export const STRUCTURE_SNAPSHOT_LIMIT = 72;
 
 export const USE_CITY_KIND = {
     villa: 'plaster',
@@ -324,7 +323,7 @@ function roundCoord(value) {
     return Math.round((Number(value) || 0) * 10) / 10;
 }
 
-export function structureSnapshot(members, limit = STRUCTURE_SNAPSHOT_LIMIT) {
+export function structureSnapshot(members) {
     const bars = [];
     for (const member of members || []) {
         if (member.isBroken) continue;
@@ -347,7 +346,6 @@ export function structureSnapshot(members, limit = STRUCTURE_SNAPSHOT_LIMIT) {
             bz: roundCoord(bz),
             materialKey: member.materialKey || 'wood'
         });
-        if (bars.length >= limit) break;
     }
     return bars;
 }
@@ -395,21 +393,104 @@ export function structureGroundY(bars) {
     return Number.isFinite(minY) ? minY : 0;
 }
 
+export function frameHeight(bars, groundY = structureGroundY(bars)) {
+    let maxY = -Infinity;
+    for (const bar of bars || []) {
+        if (String(bar.materialKey || '').startsWith('pile')) continue;
+        maxY = Math.max(maxY, bar.ay, bar.by);
+    }
+    return Number.isFinite(maxY) ? Math.max(0, maxY - groundY) : 0;
+}
+
+export function frameColumnSpacing(bars) {
+    const bases = [];
+    for (const bar of bars || []) {
+        const key = String(bar.materialKey || '');
+        if (key.startsWith('pile')) continue;
+        const dx = Math.abs(bar.bx - bar.ax);
+        const dy = Math.abs(bar.by - bar.ay);
+        const dz = Math.abs(bar.bz - bar.az);
+        if (dy < 0.8 || dx > 0.35 || dz > 0.35) continue;
+        const base = bar.ay <= bar.by ? bar : { ax: bar.bx, az: bar.bz };
+        if (!bases.some((item) => Math.hypot(item.x - base.ax, item.z - base.az) < 0.2)) {
+            bases.push({ x: base.ax, z: base.az });
+        }
+    }
+    let nearest = Infinity;
+    for (let i = 0; i < bases.length; i++) {
+        for (let j = i + 1; j < bases.length; j++) {
+            nearest = Math.min(nearest, Math.hypot(bases[i].x - bases[j].x, bases[i].z - bases[j].z));
+        }
+    }
+    return Number.isFinite(nearest) ? nearest : 0;
+}
+
+export function frameFloorLevels(bars) {
+    const beams = [];
+    for (const bar of bars || []) {
+        const key = String(bar.materialKey || '');
+        if (key.startsWith('pile') || key.startsWith('strut')) continue;
+        const dx = Math.abs(bar.bx - bar.ax);
+        const dy = Math.abs(bar.by - bar.ay);
+        const dz = Math.abs(bar.bz - bar.az);
+        const run = Math.hypot(dx, dz);
+        if (run < 0.8 || dy > 0.55 || run <= dy) continue;
+        const y = (bar.ay + bar.by) / 2;
+        if (y <= 0.35) continue;
+        beams.push({
+            y,
+            alongX: dx >= 0.8 && dx >= dz,
+            alongZ: dz >= 0.8 && dz > dx
+        });
+    }
+    beams.sort((a, b) => a.y - b.y);
+    const clusters = [];
+    for (const beam of beams) {
+        const last = clusters[clusters.length - 1];
+        if (last && beam.y - last.start <= 0.45) {
+            last.alongX = last.alongX || beam.alongX;
+            last.alongZ = last.alongZ || beam.alongZ;
+            last.sum += beam.y;
+            last.count += 1;
+        } else {
+            clusters.push({
+                start: beam.y,
+                alongX: beam.alongX,
+                alongZ: beam.alongZ,
+                sum: beam.y,
+                count: 1
+            });
+        }
+    }
+    const floors = [0];
+    for (const cluster of clusters) {
+        if (cluster.alongX && cluster.alongZ) {
+            floors.push(Math.round((cluster.sum / cluster.count) * 10) / 10);
+        }
+    }
+    return floors;
+}
+
 export function playerBuildingSpec(completion, site) {
     const pad = site?.site === 'demolished'
         ? { maxW: 7.2, maxD: 6.4 }
         : { maxW: 16, maxD: 12 };
-    const floors = Math.max(1, completion?.floors || 2);
+    const structure = completion?.structure || [];
+    const bounds = structureBounds(structure);
+    const groundY = structureGroundY(structure);
+    const rawHeight = frameHeight(structure, groundY);
+    const fromFrame = structure.length > 0 && rawHeight > 0.4;
+    const floors = fromFrame
+        ? Math.max(1, floorCount(rawHeight) || completion?.floors || 1)
+        : Math.max(1, completion?.floors || 2);
     const kind = USE_CITY_KIND[completion?.useId] || 'plaster';
-    const bounds = structureBounds(completion?.structure);
-    const groundY = structureGroundY(completion?.structure);
     const fromArea = Math.sqrt(Math.max(12, (completion?.area || 40) / floors));
-    let width = bounds.width || fromArea;
-    let depth = bounds.depth || fromArea * 0.72;
+    let width = fromFrame ? Math.max(bounds.width, 0.6) : (bounds.width || fromArea);
+    let depth = fromFrame ? Math.max(bounds.depth, 0.6) : (bounds.depth || fromArea * 0.72);
     const scale = Math.min(1, pad.maxW / Math.max(width, 0.8), pad.maxD / Math.max(depth, 0.8));
-    width = Math.max(3.2, width * scale);
-    depth = Math.max(2.8, depth * scale);
-    const bars = (completion?.structure || []).map((bar) => ({
+    width = fromFrame ? width * scale : Math.max(3.2, width * scale);
+    depth = fromFrame ? depth * scale : Math.max(2.8, depth * scale);
+    const bars = structure.map((bar) => ({
         ax: (bar.ax - bounds.cx) * scale,
         ay: (bar.ay - groundY) * scale,
         az: (bar.az - bounds.cz) * scale,
@@ -418,7 +499,18 @@ export function playerBuildingSpec(completion, site) {
         bz: (bar.bz - bounds.cz) * scale,
         materialKey: bar.materialKey
     }));
-    return { floors, kind, width, depth, bars, scale };
+    const height = fromFrame ? rawHeight * scale : floors * FLOOR_HEIGHT;
+    return {
+        floors,
+        kind,
+        width,
+        depth,
+        height,
+        spacing: fromFrame ? frameColumnSpacing(structure) * scale : 0,
+        bars,
+        scale,
+        fromFrame
+    };
 }
 
 export function normalizeCompletedItem(item) {

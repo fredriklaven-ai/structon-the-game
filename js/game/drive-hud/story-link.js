@@ -6,7 +6,7 @@ import { findRoute, hasArrived } from '../navigation.js';
 import { NEW_CITY } from '../new-city/adapter.js';
 import { createVehicle } from '../new-city/vehicle.js';
 import { linkMood } from './mood.js';
-import { DrivePacer, upcomingDrive } from './pacing.js';
+import { DrivePacer, LONG_DRIVE_SCENES, upcomingDrive } from './pacing.js';
 import { driveSeconds, faceRoute, locateOnNewMap } from './places.js';
 
 /** Tillägg till uppdragsmotorns inställningar. */
@@ -14,7 +14,7 @@ export function storyOptions(game, events) {
     const restore = linkMood(events, () => game.cityView?.gfx, globalThis.location?.search || '');
     // Det sparade läget gäller direkt. Senare byten tonar över.
     restore(game.company.story?.mood);
-    return NEW_CITY ? { locate: locateOnNewMap, pacing: new DrivePacer(driveSeconds) } : {};
+    return NEW_CITY ? { locate: locateOnNewMap, pacing: new DrivePacer(driveSeconds) } : { skipScenes: LONG_DRIVE_SCENES };
 }
 
 /**

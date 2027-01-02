@@ -9,7 +9,7 @@ import { findRoute, startNavigation } from '../navigation.js';
 import { clampToRim, mapLayers, mapView, viewRadius } from './minimap.js';
 import { ARROW_LEAD, arrowPoints, arrowSpans, callMarkup, contextMarkup, contextModel, guideMarkup, guideModel, kmh, plotHeldBack, streetName, subtitleAt, subtitlePages, walletMarkup } from './model.js';
 import { linkMood } from './mood.js';
-import { DrivePacer, gapSeconds, revealIndex, upcomingDrive } from './pacing.js';
+import { DrivePacer, LONG_DRIVE_SCENES, gapSeconds, revealIndex, upcomingDrive } from './pacing.js';
 import { prepareDeparture, storyOptions } from './story-link.js';
 
 const DATA = JSON.parse(readFileSync(new URL('../../../data/missions.json', import.meta.url), 'utf8'));
@@ -56,7 +56,7 @@ test('gamla kartan visar stadsdel och kontextrad', () => {
     assert.equal(contextModel(company).text, 'Öppna Solbacken');
     company.completed = [{ plotId: 'solbacken', useId: 'villa', rentPerSecond: 10 }];
     assert.equal(contextModel(company).action, false);
-    assert.deepEqual(storyOptions({ company }, createEventBus()), {});
+    assert.deepEqual(storyOptions({ company }, createEventBus()), { skipScenes: LONG_DRIVE_SCENES });
     assert.equal(prepareDeparture({ company, gameState: 'drive' }, engineWith()), false);
 });
 
@@ -167,4 +167,16 @@ test('typsnittet ligger lokalt med licens', () => {
     const files = [...css.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]);
     assert.equal(files.length, 2);
     for (const f of [...files, 'fonts/OFL.txt']) assert.ok(existsSync(new URL(f, import.meta.url)), f);
+});
+
+test('samtalen för långa sträckor hoppas över på gamla kartan', () => {
+    const engine = engineWith(storyOptions({ company: createCompany() }, createEventBus()));
+    for (const id of LONG_DRIVE_SCENES) {
+        const { scene, missionId } = engine.scenes.get(id);
+        assert.equal(engine.enqueue(scene, missionId), false);
+    }
+    assert.equal(engine.enqueue(engine.scenes.get('m01_drive1').scene, 'm01'), true);
+    const saved = engine.restore({ current: { id: 'm01_drive2', missionId: 'm01', index: 1 }, queue: [{ id: 'm03_tobank', missionId: 'm03' }] });
+    assert.equal(saved.current, null);
+    assert.deepEqual(saved.queue, []);
 });

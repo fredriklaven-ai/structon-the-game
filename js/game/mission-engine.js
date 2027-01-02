@@ -88,9 +88,11 @@ export class MissionEngine {
      * @param company företaget; tillståndet sparas i company.story
      * @param options.events buss för motorns egna händelser (story_*)
      * @param options.locate uppslag av platser, för andra kartor
+     * @param options.skipScenes scener som inte spelas på den här kartan
      */
-    constructor(data, company, { events = createEventBus(), locate = resolveLocation, optionalEvents = true, awaitBriefing = false, pacing = null } = {}) {
+    constructor(data, company, { events = createEventBus(), locate = resolveLocation, optionalEvents = true, awaitBriefing = false, pacing = null, skipScenes = [] } = {}) {
         this.pacing = pacing;
+        this.skipScenes = new Set(skipScenes);
         this.awaitBriefing = awaitBriefing;
         this.data = data;
         this.company = company;
@@ -114,8 +116,9 @@ export class MissionEngine {
         const s = { ...fresh, ...saved };
         for (const key of ['completed', 'unlocked', 'seen', 'queue', 'inbox', 'oaths']) s[key] = list(s[key]);
         s.flags = obj(s.flags);
-        s.queue = s.queue.filter((q) => this.scenes.has(q?.id));
-        if (!this.scenes.has(s.current?.id)) s.current = null;
+        const known = (q) => this.scenes.has(q?.id) && !this.skipScenes.has(q.id);
+        s.queue = s.queue.filter(known);
+        if (!known(s.current)) s.current = null;
         if (s.missionId && !this.missions.has(s.missionId)) Object.assign(s, { missionId: null, step: 0, entered: false });
         if (!Number.isInteger(s.step) || s.step < 0) s.step = 0;
         if (s.finished && this.nextMission()) s.finished = false; // Nya uppdrag har tillkommit.
@@ -311,6 +314,7 @@ export class MissionEngine {
     changed() { this.events.emit('story_changed', {}); }
 
     canPlay(scene, missionId) {
+        if (this.skipScenes.has(scene.id)) return false;
         const once = missionId ? scene.once !== false : !!scene.once;
         if (once && this.state.seen.includes(scene.id)) return false;
         return ![this.state.current, ...this.state.queue].some((e) => e?.id === scene.id);

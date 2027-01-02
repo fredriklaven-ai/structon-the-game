@@ -13,8 +13,13 @@ const LEAD_IN = { m02_call: 2, m03_call: 1.5 };
 /** Repliker som inleder ett nytt skifte i samtalet. */
 const BREAKS = new Set(['m01_drive1_04', 'm03_drive_05']);
 
+/** Samtal skrivna för den nya kartans långa sträckor. På den gamla kartan tar samma körningar drygt tio sekunder. */
+export const LONG_DRIVE_SCENES = ['m01_drive2', 'm03_tobank'];
+
 const ROLLING = 3;
 const SETTLE = 1.5;
+/** Kortare paus när samtalet tar vid efter ett annat och bilen redan rullar. */
+const FOLLOW = 0.4;
 const MAX_WAIT = 8;
 const MAX_GAP = 10;
 /** Andel av körtiden som samtalet får ta, så att även en snabb förare hinner höra allt. */
@@ -68,13 +73,15 @@ export class DrivePacer {
 
     enter(engine, entry) {
         const scene = engine.sceneOf(entry);
-        Object.assign(this, { sceneId: entry.id, held: false, wait: 0, gap: 0, rolling: false, passed: entry.index });
+        Object.assign(this, { sceneId: entry.id, held: false, wait: 0, gap: 0, rolling: false, settle: SETTLE, passed: entry.index });
         if (engine.isBlocking(scene) || entry.index !== 0) return;
         if (this.isChatter(scene, engine)) {
             const lines = engine.script(entry).map((i) => i.line);
-            const time = this.driveTime(engine.world?.car || engine.company.car, engine.target);
+            const car = engine.world?.car || engine.company.car;
+            const time = this.driveTime(car, engine.target);
             const gaps = lines.filter((l, i) => i > 0 && BREAKS.has(l?.id)).length;
-            Object.assign(this, { gap: gapSeconds(time, talkTime(lines, scene.channel), gaps), held: true, wait: MAX_WAIT, rolling: true });
+            const settle = Math.abs(car?.speed || 0) > ROLLING ? FOLLOW : SETTLE;
+            Object.assign(this, { gap: gapSeconds(time, talkTime(lines, scene.channel), gaps), held: true, wait: MAX_WAIT, rolling: true, settle });
         } else if (LEAD_IN[scene.id]) Object.assign(this, { held: true, wait: LEAD_IN[scene.id] });
     }
 
@@ -97,7 +104,7 @@ export class DrivePacer {
         }
         if (!this.held) return false;
         this.wait -= dt;
-        const moving = this.rolling && Math.abs(car?.speed || 0) > ROLLING && this.wait < MAX_WAIT - SETTLE;
+        const moving = this.rolling && Math.abs(car?.speed || 0) > ROLLING && this.wait < MAX_WAIT - this.settle;
         if (this.wait <= 0 || moving || engine.blocking) this.held = false;
         return this.held;
     }

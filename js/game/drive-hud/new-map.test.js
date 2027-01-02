@@ -76,7 +76,7 @@ test('kontextraden visas i fickan under 15 km/h', () => {
     assert.equal(contextModel(company), null);
 });
 
-function harness() {
+function harness(pick = 0) {
     const company = createCompany();
     company.car = city.createCar();
     const moods = [];
@@ -86,6 +86,12 @@ function harness() {
     const world = () => h.site || { car: company.car, driving: true };
     const { engine } = connectMissions(DATA, company, bus, { events: out, world, awaitBriefing: true, ...storyOptions(game, out) });
     h.engine = engine;
+    h.cut = [];
+    const arrive = engine.onArrival.bind(engine);
+    engine.onArrival = () => {
+        for (const e of [engine.state.current, ...engine.state.queue]) if (e && engine.sceneOf(e).onArrival === 'drop') h.cut.push(e.id);
+        arrive();
+    };
     h.goal = () => engine.objective && `${engine.mission.id}/${engine.objective.id}`;
     h.tick = (dt = 0.05) => {
         engine.update(dt, world());
@@ -100,7 +106,7 @@ function harness() {
             const now = engine.current;
             if (!now.blocking) { engine.skip(); continue; }
             played = true;
-            if (now.choice) engine.choose(now.choice.options[0].id); else engine.advance();
+            if (now.choice) engine.choose(now.choice.options[pick].id); else engine.advance();
         }
         if (played) prepareDeparture(game, engine);
     };
@@ -157,11 +163,11 @@ function harness() {
     return h;
 }
 
-const linesOf = (id) => DATA.missions.flatMap((m) => m.scenes).find((s) => s.id === id).lines.map((l) => l.id);
+const linesOf = (id, engine) => engine.visible(DATA.missions.flatMap((m) => m.scenes).find((s) => s.id === id).lines).map((l) => l.id);
 
-for (const cruise of [13, 25]) {
+for (const [cruise, pick] of [[13, 0], [25, 1]]) {
     test(`hela akt I går att köra på nya kartan i ${Math.round(cruise * 3.6)} km/h`, () => {
-        const h = harness();
+        const h = harness(pick);
         h.engine.start({ car: h.company.car, driving: true });
         h.drive(cruise);
         h.drive(cruise);
@@ -182,7 +188,15 @@ for (const cruise of [13, 25]) {
         h.scenes();
         h.build('karrtomten');
         assert.equal(h.engine.state.finished, true);
-        for (const id of ['m01_drive1', 'm03_drive']) for (const line of linesOf(id)) assert.ok(h.heard.includes(line), `${line} hann inte höras`);
+        for (const id of ['m01_drive1', 'm01_drive2', 'm03_tobank', 'm03_drive']) {
+            for (const line of linesOf(id, h.engine)) assert.ok(h.heard.includes(line), `${line} hann inte höras`);
+        }
+        assert.equal(linesOf('m01_drive2', h.engine).length, 6);
+        assert.equal(linesOf('m03_tobank', h.engine).length, 9);
+        assert.deepEqual(h.cut, []);
+        const order = (a, b) => assert.ok(h.heard.indexOf(a) >= 0 && h.heard.indexOf(a) < h.heard.indexOf(b), `${a} före ${b}`);
+        order('m01_map_05', linesOf('m01_drive2', h.engine)[0]);
+        order('m03_rent_01', 'm03_tobank_01');
         assert.ok(!h.prompts.includes('m01:citylaget'));
         assert.deepEqual(h.moods, [['gryning', 2], ['dag', 2], ['regn', 2], ['bla_timmen', 2]]);
         for (const [key, t] of Object.entries(h.drives)) assert.ok(t > 10 && t < 70, `${key}: ${t}`);

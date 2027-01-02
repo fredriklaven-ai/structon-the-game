@@ -565,6 +565,64 @@
           ]
         },
         {
+          "id": "m01_drive2",
+          "title": "Raka vägen",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "city"
+          },
+          "channel": "car",
+          "blocking": false,
+          "note": "Under färden från hamnen tillbaka mot Cityläget, efter samtalet över kartan.",
+          "onArrival": "drop",
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "Jag lovade att lyssna. Inte att köra dit.",
+              "if": {
+                "flag": "m01_svar",
+                "equals": "lyssnar"
+              },
+              "id": "m01_drive2_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag har kört omvägar i fem år för att slippa det här.",
+              "if": {
+                "flag": "m01_svar",
+                "equals": "tvekar"
+              },
+              "id": "m01_drive2_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Du kör ändå.",
+              "id": "m01_drive2_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Har du varit där sedan de rev det?",
+              "id": "m01_drive2_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Bussen går förbi. Jag brukar titta åt andra hållet.",
+              "id": "m01_drive2_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag också.",
+              "id": "m01_drive2_06"
+            },
+            {
+              "speaker": "birger",
+              "direction": "efter en paus",
+              "text": "Då får vi titta samtidigt.",
+              "id": "m01_drive2_07"
+            }
+          ]
+        },
+        {
           "id": "m01_city",
           "title": "Där Sjustjärnan stod",
           "trigger": {
@@ -1421,6 +1479,78 @@
               "speaker": "amira",
               "text": "Första hyran är betald. Elias har packat upp alla böcker. Nu ligger de på golvet.",
               "id": "m03_rent_01"
+            }
+          ]
+        },
+        {
+          "id": "m03_tobank",
+          "title": "Bokhyllan",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "bank"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Shirin ringer på vägen från Solbacken till Gamla stan, efter Amiras sms.",
+          "onArrival": "drop",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Hyran är inne. Grattis, hyresvärden.",
+              "id": "m03_tobank_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Tack. Elias har böckerna på golvet.",
+              "id": "m03_tobank_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Amira vill ha rakt besked: får de sätta upp en hylla?",
+              "if": {
+                "flag": "m02_lofte",
+                "equals": "forsiktig"
+              },
+              "id": "m03_tobank_03"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Elias ringde själv. Han har packat upp och vill ha en hylla.",
+              "if": {
+                "flag": "m02_lofte",
+                "equals": "varm"
+              },
+              "id": "m03_tobank_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Säg ja. Det är deras hem nu.",
+              "id": "m03_tobank_05"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Bra. Jag har redan räknat på infästningen.",
+              "id": "m03_tobank_06"
+            },
+            {
+              "speaker": "liv",
+              "text": "För en bokhylla?",
+              "id": "m03_tobank_07"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Böcker är tunga. Vart ska du?",
+              "id": "m03_tobank_08"
+            },
+            {
+              "speaker": "liv",
+              "text": "Till Gamla stan. Banken bjuder på lunch.",
+              "id": "m03_tobank_09"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Ät ordentligt. Du betalar ändå till slut.",
+              "id": "m03_tobank_10"
             }
           ]
         },

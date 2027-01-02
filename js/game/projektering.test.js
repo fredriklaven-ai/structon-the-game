@@ -110,3 +110,26 @@ test('Kärrtomten-villa med pålar klarar skredlasten', () => {
     const load = assessLoad(physics.members, plot.testScenario, plot.ground);
     assert.equal(load.ok, true, `brott=${load.broken} stress=${load.stress}`);
 });
+
+test('vägledningens lastprov räknar inte en hållen pålskarv som berg', () => {
+    const ground = {
+        seed: 91, leftX: -12, rightX: 12, surfaceY: 0, bedrockY: -5.4,
+        surfaceAmp: 0.05, bedrockAmp: 0.05, soilType: 'soft_clay'
+    };
+    const physics = new PhysicsEngine();
+    const terrain = new TerrainEngine(ground);
+    physics.terrain = terrain;
+    const surf = terrain.surfaceY(0);
+    const head = physics.addNode(0, surf, false, 'soft_clay', 0);
+    const splice = physics.addNode(0, surf - 2.2, false, 'soft_clay', 0);
+    const tip = physics.addNode(0, terrain.bedrockY(0) - 0.4, false, 'bedrock', 0);
+    const top = physics.addNode(0, surf + 3.2, false, 'soft_clay', 0);
+    const upper = physics.addMember(head, splice, 'pile_driven');
+    const lower = physics.addMember(splice, tip, 'pile_driven');
+    const column = physics.addMember(head, top, 'column_wood');
+    const scenario = { name: 'skred', wind: 12, earthquake: 0.3, landslide: true, duration: 6 };
+    const held = assessLoad([upper, lower, column], scenario, ground);
+    assert.equal(held.ok, true, `hel påle brott=${held.broken}`);
+    const missing = assessLoad([upper, column], scenario, ground);
+    assert.equal(missing.ok, false, 'utan den nedre pålen ska den hållna skarven inte bära grunden');
+});

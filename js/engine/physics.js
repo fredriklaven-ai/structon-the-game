@@ -230,7 +230,7 @@ export class PhysicsEngine {
         // Spetsbärande: förankra tippen i/till berg
         this._tryPinEndBearingTip(member.nodeA, mat);
         this._tryPinEndBearingTip(member.nodeB, mat);
-        this._holdPileHead(member);
+        this._recomputePileHolds();
     }
 
     /** Påle till berg håller också grundnoden, så skred inte drar iväg sockeln. */
@@ -324,29 +324,6 @@ export class PhysicsEngine {
             if (this._nodeReachesRock(other, seen)) return true;
         }
         return false;
-    }
-
-    _pileStillHolds(head) {
-        for (const member of this.members) {
-            if (!member || member.isBroken || !member.material?.isPile || member.material?.isFrictionPile) continue;
-            if (member.nodeA !== head && member.nodeB !== head) continue;
-            const other = member.nodeA === head ? member.nodeB : member.nodeA;
-            if (!other || (other.y ?? 0) >= (head.y ?? 0) - 0.2) continue;
-            if (this._nodeReachesRock(other)) return true;
-        }
-        return false;
-    }
-
-    _releasePileHead(head) {
-        if (!head?.pileHeadHeld || this._pileStillHolds(head)) return;
-        const prev = head.pileHeadPrev || this._naturalAnchorage(head);
-        head.fixed = !!prev.fixed;
-        head.initialFixed = !!prev.initialFixed;
-        head.isBedrockPinned = !!prev.isBedrockPinned;
-        head.initialBedrockPinned = !!prev.initialBedrockPinned;
-        head.isGroundAnchor = !!prev.isGroundAnchor;
-        head.pileHeadHeld = false;
-        head.pileHeadPrev = null;
     }
 
     _recomputePileHolds() {

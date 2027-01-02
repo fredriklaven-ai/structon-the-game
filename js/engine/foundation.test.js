@@ -185,8 +185,8 @@ test('skarvad påle till berg håller grundnoden', () => {
     const head = physics.addNode(0, surf, false, 'soft_clay', 0);
     const splice = physics.addNode(0, surf - 2.2, false, 'soft_clay', 0);
     const tip = physics.addNode(0, terrain.bedrockY(0) - 0.4, false, 'bedrock', 0);
-    const lower = physics.addMember(splice, tip, 'pile_driven');
     physics.addMember(head, splice, 'pile_driven');
+    const lower = physics.addMember(splice, tip, 'pile_driven');
     assert.equal(splice.pileHeadHeld, true);
     assert.equal(head.fixed, true);
     assert.equal(head.pileHeadHeld, true);

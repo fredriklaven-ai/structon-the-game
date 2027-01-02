@@ -1,0 +1,2464 @@
+{
+  "schemaVersion": 1,
+  "language": "sv",
+  "title": "Structon: Ner till berg",
+  "designRef": "docs/structon-design.md",
+  "conventions": {
+    "objectives": "Målen betas av i ordning. Varje mål är ett tillståndsvillkor och hoppas över om det redan är uppfyllt.",
+    "channels": {
+      "scene": "Pausar spelet. Spelaren stegar fram.",
+      "phone": "Samtal som textas utan paus.",
+      "car": "Samtal i bilen som textas utan paus.",
+      "bark": "Enstaka replik som textas utan paus.",
+      "sms": "Kort notis som sparas i telefonen."
+    },
+    "sceneOrder": "lines, därefter choice om det finns, därefter afterChoice. Valet sparas som flagga med option.id som värde.",
+    "lineIf": "Raden spelas bara om flaggan har angivet värde.",
+    "direction": "Regianvisning. Visas inte som text.",
+    "queue": "Scener köas i den ordning de utlöses. Vid samma händelse gäller ordningen i listan.",
+    "onArrival": {
+      "drop": "Återstående rader hoppas över när målet nås.",
+      "finish": "Återstående rader spelas klart före nästa scen."
+    },
+    "once": "Spelas högst en gång. Alla scener i ett uppdrag spelas en gång. Gemensamma reaktioner utan once får upprepas.",
+    "mood": "Frivilligt ljusläge på uppdrag eller scen. Ignoreras om ljuslägen saknas.",
+    "optionalEvents": "Önskade reaktioner utanför designens händelselista. Kan utelämnas. quality high betyder högst 60 % utnyttjande.",
+    "reward": "creditStep true ger Fjärdbankens kreditsteg enligt spelets ekonomi. topUpTo är reservnivå som kassan fylls upp till om beloppet inte kan räknas fram.",
+    "alreadyCompleted": "Om uppdragets plotId redan finns i company.completed: spela repliken \"already\", ge belöningen och gå vidare. Är tomten köpt men inte klar spelas ankomstscenen när uppdraget startar eller när spelaren är på plats.",
+    "coordinates": "Reservvärden från js/game/city.js. Slå upp plotId eller landmarkId först."
+  },
+  "objectiveTypes": {
+    "drive_to": "Bilen är vid platsens angöring, eller inom radius på den gamla kartan. requireStop kräver att bilen saktar in eller stannar.",
+    "open_map": "Kartan har öppnats.",
+    "buy_plot": "plotId finns i ownedPlotIds eller completed.",
+    "sign_agreement": "plotId finns i company.agreements.",
+    "choose_use": "Projektets useId finns bland useIds.",
+    "erect_frame": "Stommen är rest och uppfyller checkDevelopmentConstraints, via projekteringsgruppen eller för hand. requiresPiles kräver minst en påle.",
+    "submit_oath": "Intyget har lämnats in.",
+    "complete_project": "plotId finns i company.completed. Ligger kvar efter misslyckade försök.",
+    "collect_rent": "Summan av collectedRent har ökat med amount sedan målet startade."
+  },
+  "events": {
+    "mission_start": "Uppdraget startar.",
+    "objective_start": "Målet blir aktivt.",
+    "objective_complete": "Målet är uppfyllt.",
+    "scene_end": "Angiven scen är slut.",
+    "design_changed": "Ett fält i projekteringen ändras.",
+    "oath_opened": "Byggintyget visas.",
+    "oath_cancelled": "Intyget avbryts.",
+    "load_test_started": "Lastprovet börjar.",
+    "project_succeeded": "Godkänt resultat. late betyder minst en sen dag.",
+    "project_report_closed": "Rapporten stängs och eventuell inflyttning är visad. ok anger utfallet. Om spelet laddas om innan dess spelas scenen vid nästa start i staden.",
+    "project_failed": "Underkänt resultat. reason: structure, late eller constraints.",
+    "project_retry": "Spelaren försöker igen.",
+    "project_abandoned": "Rapporten stängs efter underkänt resultat.",
+    "purchase_refused": "Köp nekas, reason insufficient_cash. Platsspecifik replik går före den gemensamma.",
+    "other_plot_bought": "Spelaren köper en annan tomt än uppdragets.",
+    "mission_plot_already_completed": "Uppdragets tomt var klar redan vid start."
+  },
+  "characters": {
+    "liv": {
+      "name": "Liv Marén",
+      "shortName": "Liv",
+      "role": "Huvudperson, ny byggherre på Structon Fastigheter"
+    },
+    "birger": {
+      "name": "Birger Strand",
+      "shortName": "Birger",
+      "role": "Structons grundare"
+    },
+    "shirin": {
+      "name": "Shirin Vakili",
+      "shortName": "Shirin",
+      "role": "Konstruktör, leder projekteringsgruppen"
+    },
+    "marten": {
+      "name": "Mårten Halling",
+      "shortName": "Mårten",
+      "role": "Vd för Vinterkrona Fastigheter"
+    },
+    "gunvor": {
+      "name": "Gunvor Tall",
+      "shortName": "Gunvor",
+      "role": "Oberoende besiktningsman"
+    },
+    "daniel": {
+      "name": "Daniel Osei",
+      "shortName": "Daniel",
+      "role": "Kreditansvarig på Fjärdbanken"
+    },
+    "amira": {
+      "name": "Amira Haddad",
+      "shortName": "Amira",
+      "role": "Undersköterska och Structons första hyresgäst"
+    },
+    "ragnar": {
+      "name": "Ragnar Ek",
+      "shortName": "Ragnar",
+      "role": "Granne till Kärrtomten"
+    },
+    "petra": {
+      "name": "Petra Lind",
+      "shortName": "Petra",
+      "role": "Handläggare på kommunen, hörs i telefon"
+    }
+  },
+  "locations": {
+    "centralplan": {
+      "name": "Centralplan",
+      "landmarkId": "centralplan",
+      "x": -3,
+      "z": 44,
+      "radius": 12
+    },
+    "gamla_stan": {
+      "name": "Gamla stan",
+      "landmarkId": "gamla-stan",
+      "x": 10,
+      "z": 16,
+      "radius": 10
+    },
+    "citylaget": {
+      "name": "Cityläget",
+      "plotId": "citylaget",
+      "x": 39,
+      "z": 83,
+      "radius": 16
+    },
+    "hamnlaget": {
+      "name": "Hamnläget",
+      "plotId": "hamnlaget",
+      "x": 150,
+      "z": 36,
+      "radius": 16
+    },
+    "solbacken": {
+      "name": "Solbacken",
+      "plotId": "solbacken",
+      "x": 28,
+      "z": 158,
+      "radius": 16
+    },
+    "karrtomten": {
+      "name": "Kärrtomten",
+      "plotId": "karrtomten",
+      "x": -17,
+      "z": -43,
+      "radius": 16
+    }
+  },
+  "flags": {
+    "m01_svar": [
+      "lyssnar",
+      "tvekar"
+    ],
+    "m01_villkor": [
+      "ansvar",
+      "oppet"
+    ],
+    "m02_lofte": [
+      "forsiktig",
+      "varm"
+    ],
+    "m03_bank": [
+      "affar",
+      "rak"
+    ],
+    "m03_marten": [
+      "kall",
+      "vass"
+    ],
+    "m04_avvikelse": [
+      "forklara",
+      "protokoll"
+    ]
+  },
+  "missions": [
+    {
+      "id": "m01",
+      "act": 1,
+      "title": "Nycklarna",
+      "giver": "birger",
+      "requires": [],
+      "mood": "gryning",
+      "summary": "Liv hämtar Birger vid Centralstationen, får se vad som är kvar av Structon och tvingas stanna vid tomten där Sjustjärnan stod.",
+      "objectives": [
+        {
+          "id": "pickup",
+          "type": "drive_to",
+          "text": "Hämta Birger vid Centralplan",
+          "locationId": "centralplan",
+          "requireStop": true
+        },
+        {
+          "id": "depot",
+          "type": "drive_to",
+          "text": "Kör Birger till förrådet vid Hamnläget",
+          "locationId": "hamnlaget",
+          "requireStop": true
+        },
+        {
+          "id": "map",
+          "type": "open_map",
+          "text": "Öppna tomtkartan"
+        },
+        {
+          "id": "city",
+          "type": "drive_to",
+          "text": "Kör till Cityläget",
+          "locationId": "citylaget",
+          "requireStop": true
+        }
+      ],
+      "scenes": [
+        {
+          "id": "m01_call",
+          "title": "Ett samtal i gryningen",
+          "trigger": {
+            "event": "mission_start"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Gryning i City. Liv sitter ensam i Structons gamla mörkblå kombi, med stationens klocktorn framför sig och ett byggstängsel intill. Telefonen ringer.",
+          "lines": [
+            {
+              "speaker": "birger",
+              "text": "Sitter du i bilen?",
+              "id": "m01_call_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "God morgon, Birger.",
+              "id": "m01_call_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Sitter du i den?",
+              "id": "m01_call_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Nyckeln låg i brevlådan. Det luktar blöt hund här inne.",
+              "id": "m01_call_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Det är klädseln. Jag står vid Centralplan. Kom innan någon flyttar på mig.",
+              "id": "m01_call_05"
+            }
+          ]
+        },
+        {
+          "id": "m01_pickup",
+          "title": "Centralplan",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "pickup"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Birger väntar i busskuren vid stationens entré. Han kliver in med kaffe och en sliten portfölj.",
+          "lines": [
+            {
+              "speaker": "birger",
+              "text": "Du kom.",
+              "id": "m01_pickup_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag tänkte lämna tillbaka nyckeln.",
+              "id": "m01_pickup_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Klockan sex, efter ett nattpass med bröd? Sällsynt service. Jag har stått här sedan halv.",
+              "id": "m01_pickup_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vad gjorde du på stationen halv sex?",
+              "id": "m01_pickup_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Köpte kaffe och ångrade mig. Det gick över. Kör ut till Hamnläget.",
+              "id": "m01_pickup_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Du sa i går att det gällde en timme.",
+              "id": "m01_pickup_06"
+            },
+            {
+              "speaker": "birger",
+              "text": "Ungefär en timme. Ungefär ett år. Kör nu.",
+              "id": "m01_pickup_07"
+            }
+          ]
+        },
+        {
+          "id": "m01_drive1",
+          "title": "Österut",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "depot"
+          },
+          "channel": "car",
+          "blocking": false,
+          "note": "Under färden mot hamnen.",
+          "onArrival": "drop",
+          "lines": [
+            {
+              "speaker": "birger",
+              "text": "Bromsen tar sent. Räkna med det.",
+              "id": "m01_drive1_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Hur sent?",
+              "id": "m01_drive1_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Sent nog att man hinner tänka efter.",
+              "id": "m01_drive1_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Har du kvar kontoret på Kungsholmen?",
+              "id": "m01_drive1_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Jag har kvar det viktiga.",
+              "id": "m01_drive1_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Du svarar som en mäklare.",
+              "id": "m01_drive1_06"
+            },
+            {
+              "speaker": "birger",
+              "text": "Ta tillbaka det.",
+              "id": "m01_drive1_07"
+            }
+          ]
+        },
+        {
+          "id": "m01_depot",
+          "title": "Förrådet",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "depot"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "En rostig container med handmålad skylt vid kajkanten. Tom asfalt och en kran som står still.",
+          "choice": {
+            "id": "m01_c1",
+            "prompt": "Vad svarar Liv?",
+            "flag": "m01_svar",
+            "options": [
+              {
+                "id": "lyssnar",
+                "label": "\"Jag lyssnar. Mer lovar jag inte.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Jag lyssnar. Mer lovar jag inte.",
+                    "id": "m01_depot_19"
+                  },
+                  {
+                    "speaker": "birger",
+                    "text": "Det är mer än banken gjorde första gången.",
+                    "id": "m01_depot_20"
+                  }
+                ]
+              },
+              {
+                "id": "tvekar",
+                "label": "\"Ge mig ett skäl att inte kliva ur.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Ge mig ett skäl att inte kliva ur bilen.",
+                    "id": "m01_depot_21"
+                  },
+                  {
+                    "speaker": "birger",
+                    "text": "Du har kört omvägar runt Norrmalm i fem år. Är du inte trött på det?",
+                    "id": "m01_depot_22"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "Vem har sagt det?",
+                    "id": "m01_depot_23"
+                  },
+                  {
+                    "speaker": "birger",
+                    "text": "Ingen kör så mycket bröd utan att ha en omväg.",
+                    "id": "m01_depot_24"
+                  }
+                ]
+              }
+            ]
+          },
+          "afterChoice": [
+            {
+              "speaker": "birger",
+              "text": "Här. Firmans stämpel.",
+              "id": "m01_depot_25"
+            },
+            {
+              "speaker": "liv",
+              "text": "Har du kvar den där? Hammurabi?",
+              "id": "m01_depot_26"
+            },
+            {
+              "speaker": "birger",
+              "text": "Världens äldsta byggregler. Rasar huset får byggmästaren stå för det.",
+              "id": "m01_depot_27"
+            },
+            {
+              "speaker": "liv",
+              "text": "Straffet var döden.",
+              "id": "m01_depot_28"
+            },
+            {
+              "speaker": "birger",
+              "text": "Vi har mjukat upp det. Öppna kartan nu, så får du se vad vi har att välja på.",
+              "id": "m01_depot_29"
+            }
+          ],
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "Det är en container.",
+              "id": "m01_depot_01"
+            },
+            {
+              "speaker": "birger",
+              "text": "Tjugo fot. Torr. Nästan.",
+              "id": "m01_depot_02"
+            },
+            {
+              "speaker": "liv",
+              "text": "Birger, var är Structon?",
+              "id": "m01_depot_03"
+            },
+            {
+              "speaker": "birger",
+              "text": "Du sitter i halva. Resten står där inne. Fyrtio pärmar, ett ritbord och Shirin.",
+              "id": "m01_depot_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vem är Shirin?",
+              "id": "m01_depot_05"
+            },
+            {
+              "speaker": "birger",
+              "text": "Projekteringsgruppen.",
+              "id": "m01_depot_06"
+            },
+            {
+              "speaker": "liv",
+              "text": "Hela?",
+              "id": "m01_depot_07"
+            },
+            {
+              "speaker": "birger",
+              "text": "Hon räknar för tre. Lyssna nu. Fjärdbanken sitter med sex tomter efter en konkurs. De vill ha hus på dem, och de vill att någon annan tar smällen.",
+              "id": "m01_depot_08"
+            },
+            {
+              "speaker": "liv",
+              "text": "Och de valde dig.",
+              "id": "m01_depot_09"
+            },
+            {
+              "speaker": "birger",
+              "text": "De valde den som sa ja. Vi har förköpsrätt en säsong och två och en halv miljon i kredit.",
+              "id": "m01_depot_10"
+            },
+            {
+              "speaker": "liv",
+              "text": "Mot vilken säkerhet?",
+              "id": "m01_depot_11"
+            },
+            {
+              "speaker": "birger",
+              "direction": "efter en paus",
+              "text": "Radhuset.",
+              "id": "m01_depot_12"
+            },
+            {
+              "speaker": "liv",
+              "text": "Ditt radhus?",
+              "id": "m01_depot_13"
+            },
+            {
+              "speaker": "birger",
+              "text": "Jag använder ändå bara köket. Men banken vill ha en byggherre som orkar gå i trappor. Jag vill ha dig.",
+              "id": "m01_depot_14"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag kör bröd.",
+              "id": "m01_depot_15"
+            },
+            {
+              "speaker": "birger",
+              "text": "Du var den bästa platschef jag har jobbat med.",
+              "id": "m01_depot_16"
+            },
+            {
+              "speaker": "liv",
+              "text": "Du vet hur det slutade.",
+              "id": "m01_depot_17"
+            },
+            {
+              "speaker": "birger",
+              "text": "Jag vet vad det stod i tidningen.",
+              "id": "m01_depot_18"
+            }
+          ]
+        },
+        {
+          "id": "m01_map",
+          "title": "Sex tomter",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "map"
+          },
+          "channel": "car",
+          "blocking": false,
+          "note": "När kartan öppnas. Replikerna spelas även om kartan ligger kvar öppen.",
+          "onArrival": "finish",
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "Solbacken. Kärrtomten. Tegelkanten …",
+              "id": "m01_map_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Cityläget.",
+              "id": "m01_map_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Liv.",
+              "id": "m01_map_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Det är Sjustjärnans tomt. Du kunde ha sagt det vid stationen.",
+              "id": "m01_map_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Då hade du inte kommit. Kör dit. Sedan får du säga nej.",
+              "id": "m01_map_05"
+            }
+          ]
+        },
+        {
+          "id": "m01_city",
+          "title": "Där Sjustjärnan stod",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "city"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "En jämn grusyta bakom stängsel, mellan grannhusens gavlar. Några steg av en entrétrappa i granit finns kvar. Liv stänger av motorn.",
+          "choice": {
+            "id": "m01_c2",
+            "prompt": "Tar Liv jobbet?",
+            "flag": "m01_villkor",
+            "options": [
+              {
+                "id": "ansvar",
+                "label": "\"Då är det jag som bestämmer.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Då är det jag som bestämmer. Över stommen, tiden och pengarna.",
+                    "id": "m01_city_11"
+                  },
+                  {
+                    "speaker": "birger",
+                    "text": "Det står redan i papperen. Jag har läst dem två gånger.",
+                    "id": "m01_city_12"
+                  }
+                ]
+              },
+              {
+                "id": "oppet",
+                "label": "\"Allt ska stå i protokollet. Allt.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Ett villkor. Varje avvikelse skrivs ner och sparas. Även de pinsamma.",
+                    "id": "m01_city_13"
+                  },
+                  {
+                    "speaker": "birger",
+                    "direction": "dröjer",
+                    "text": "Även de pinsamma.",
+                    "id": "m01_city_14"
+                  }
+                ]
+              }
+            ]
+          },
+          "afterChoice": [
+            {
+              "speaker": "liv",
+              "text": "En villa.",
+              "id": "m01_city_15"
+            },
+            {
+              "speaker": "birger",
+              "text": "En villa. Shirin väntar där uppe. Jag tar bussen.",
+              "id": "m01_city_16"
+            },
+            {
+              "speaker": "liv",
+              "text": "Du har ju inte ens druckit upp.",
+              "id": "m01_city_17"
+            },
+            {
+              "speaker": "birger",
+              "text": "Behåll kaffet. Och akta bromsen.",
+              "id": "m01_city_18"
+            }
+          ],
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "De har jämnat till alltihop. Utom trappan. Där stod jag varje morgon.",
+              "id": "m01_city_01"
+            },
+            {
+              "speaker": "birger",
+              "text": "Grus och morän. De bytte ut alltihop efter rivningen.",
+              "id": "m01_city_02"
+            },
+            {
+              "speaker": "liv",
+              "text": "Det var aldrig fel på marken.",
+              "id": "m01_city_03"
+            },
+            {
+              "speaker": "birger",
+              "text": "Nej.",
+              "id": "m01_city_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Sex våningar. Jag brukade stå där borta och räkna fönstren som var tända.",
+              "id": "m01_city_05"
+            },
+            {
+              "speaker": "birger",
+              "text": "Ingen dog, Liv.",
+              "id": "m01_city_06"
+            },
+            {
+              "speaker": "liv",
+              "text": "Trehundra personer fick gå ut med det de hann bära. En man frågade mig om han kunde hämta sin kavaj. Jag sa att det var lugnt.",
+              "id": "m01_city_07"
+            },
+            {
+              "speaker": "birger",
+              "text": "Tomten kostar mer än vi har. Vi börjar i andra änden. En villa på Solbacken.",
+              "id": "m01_city_08"
+            },
+            {
+              "speaker": "liv",
+              "text": "Och sedan?",
+              "id": "m01_city_09"
+            },
+            {
+              "speaker": "birger",
+              "text": "Sedan ett hus till. Och när vi har råd kommer vi tillbaka hit och bygger något som står kvar.",
+              "id": "m01_city_10"
+            }
+          ]
+        },
+        {
+          "id": "m01_try",
+          "title": "För dyr",
+          "trigger": {
+            "event": "purchase_refused",
+            "plotId": "citylaget",
+            "reason": "insufficient_cash"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Om spelaren försöker köpa Cityläget.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "Inte än.",
+              "id": "m01_try_01"
+            }
+          ]
+        }
+      ],
+      "reward": {
+        "cash": 0,
+        "unlocks": [
+          "m02"
+        ]
+      }
+    },
+    {
+      "id": "m02",
+      "act": 1,
+      "title": "Solbacken",
+      "giver": "shirin",
+      "requires": [
+        "m01"
+      ],
+      "mood": "dag",
+      "plotId": "solbacken",
+      "summary": "Liv köper sin första tomt, skriver på för kommunen och bygger en villa åt en hyresgäst som redan väntar.",
+      "objectives": [
+        {
+          "id": "arrive",
+          "type": "drive_to",
+          "text": "Kör till Solbacken",
+          "locationId": "solbacken",
+          "requireStop": true
+        },
+        {
+          "id": "buy",
+          "type": "buy_plot",
+          "text": "Köp Solbacken",
+          "plotId": "solbacken"
+        },
+        {
+          "id": "agreement",
+          "type": "sign_agreement",
+          "text": "Teckna exploateringsavtalet",
+          "plotId": "solbacken"
+        },
+        {
+          "id": "use",
+          "type": "choose_use",
+          "text": "Välj Villa som användning",
+          "plotId": "solbacken",
+          "useIds": [
+            "villa"
+          ]
+        },
+        {
+          "id": "frame",
+          "type": "erect_frame",
+          "text": "Låt projekteringsgruppen resa stommen",
+          "plotId": "solbacken",
+          "requiresPiles": false
+        },
+        {
+          "id": "oath",
+          "type": "submit_oath",
+          "text": "Stämpla byggintyget och lämna in det",
+          "plotId": "solbacken"
+        },
+        {
+          "id": "complete",
+          "type": "complete_project",
+          "text": "Klara lastprovet och få huset godkänt",
+          "plotId": "solbacken"
+        }
+      ],
+      "scenes": [
+        {
+          "id": "m02_call",
+          "title": "Projekteringsgruppen",
+          "trigger": {
+            "event": "mission_start"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Telefonen ringer när Liv kör från Cityläget.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Shirin Vakili, Structon. Är det du som är Liv?",
+              "id": "m02_call_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Det sägs så.",
+              "id": "m02_call_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Bra. Jag står i en lerig slänt norr om stan och har gjort det i fyrtio minuter.",
+              "id": "m02_call_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Morän, har jag hört.",
+              "id": "m02_call_04"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Morän under gruset och sanden, ja. Du kan dina saker. Kom nu, jag har med mig någon.",
+              "id": "m02_call_05"
+            }
+          ]
+        },
+        {
+          "id": "m02_arrive",
+          "title": "Hyresgästen",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "arrive"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Grusväg, tallar och berghällar. Mätkäppar i slänten och ritningar på en kabeltrumma. Intill Shirin väntar en kvinna med arbetskläder under jackan.",
+          "choice": {
+            "id": "m02_c1",
+            "prompt": "Vad lovar Liv?",
+            "flag": "m02_lofte",
+            "options": [
+              {
+                "id": "forsiktig",
+                "label": "\"Jag lovar inget datum.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Jag lovar inget datum. Jag lovar att du får veta som det är.",
+                    "id": "m02_arrive_10"
+                  },
+                  {
+                    "speaker": "amira",
+                    "text": "Det var ärligt, i alla fall. Ovant, men ärligt.",
+                    "id": "m02_arrive_11"
+                  }
+                ]
+              },
+              {
+                "id": "varm",
+                "label": "\"Säg åt honom att han kan packa upp.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Säg åt honom att han kan börja packa upp.",
+                    "id": "m02_arrive_12"
+                  },
+                  {
+                    "speaker": "amira",
+                    "text": "Det får du säga själv. När taket ligger på.",
+                    "id": "m02_arrive_13"
+                  }
+                ]
+              }
+            ]
+          },
+          "afterChoice": [
+            {
+              "speaker": "amira",
+              "text": "Jag måste hämta honom. Lycka till.",
+              "id": "m02_arrive_14"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Jaha. Ska vi köpa en slänt?",
+              "id": "m02_arrive_15"
+            }
+          ],
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Där är hon. Det här är Amira Haddad.",
+              "id": "m02_arrive_01"
+            },
+            {
+              "speaker": "amira",
+              "text": "Hej. Jag ska inte störa. Jag ville bara se backen.",
+              "id": "m02_arrive_02"
+            },
+            {
+              "speaker": "liv",
+              "text": "Liv. Ska du … bo här?",
+              "id": "m02_arrive_03"
+            },
+            {
+              "speaker": "amira",
+              "text": "Om det blir något. Birger sa att det fanns ett hus i november.",
+              "id": "m02_arrive_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Sa han vilket år?",
+              "id": "m02_arrive_05"
+            },
+            {
+              "speaker": "shirin",
+              "direction": "lågt",
+              "text": "Han gör så.",
+              "id": "m02_arrive_06"
+            },
+            {
+              "speaker": "amira",
+              "text": "Jag jobbar natt på sjukhuset. Min son och jag har bott i andra hand i tre år. Fyra adresser. Han packar inte upp böckerna längre.",
+              "id": "m02_arrive_07"
+            },
+            {
+              "speaker": "liv",
+              "text": "Här får man bygga två våningar. Marken är kuperad men den bär.",
+              "id": "m02_arrive_08"
+            },
+            {
+              "speaker": "amira",
+              "text": "Jag behöver ett kök där man hör om någon kommer hem. Resten ordnar sig.",
+              "id": "m02_arrive_09"
+            }
+          ]
+        },
+        {
+          "id": "m02_buy",
+          "title": "Köpet",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "buy"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Direkt efter köpet.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Grattis. Du äger en sluttning.",
+              "id": "m02_buy_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Och en skuld till Birgers radhus.",
+              "id": "m02_buy_02"
+            }
+          ]
+        },
+        {
+          "id": "m02_agree",
+          "title": "Avtalet",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "agreement"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Kommunens handläggare på högtalartelefon när exploateringsavtalet visas.",
+          "lines": [
+            {
+              "speaker": "petra",
+              "text": "Petra Lind, kommunen. Structon? Er hylla i arkivet slutar tvärt för fem år sedan.",
+              "id": "m02_agree_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vi har börjat igen. Vad ingår i avtalet?",
+              "id": "m02_agree_02"
+            },
+            {
+              "speaker": "petra",
+              "text": "Gata, vatten, avlopp och en avgift. Handläggningen räknas in i er byggtid.",
+              "id": "m02_agree_03"
+            },
+            {
+              "speaker": "shirin",
+              "direction": "lågt",
+              "text": "En avgift för att ta emot avgiften.",
+              "id": "m02_agree_04"
+            },
+            {
+              "speaker": "petra",
+              "text": "Jag hörde det. Välkomna tillbaka.",
+              "id": "m02_agree_05"
+            }
+          ]
+        },
+        {
+          "id": "m02_use",
+          "title": "Användning",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "use"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "När valet av användning visas.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Bygglovet säger villa. Det är ett kort möte.",
+              "id": "m02_use_01"
+            }
+          ]
+        },
+        {
+          "id": "m02_frame",
+          "title": "Ritbordet",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "frame"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Byggvyn öppnas. Genomskärningen visar grus, sand och morän.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Så här jobbar vi. Du bestämmer stomme, pelaravstånd och djup. Jag räknar och reser.",
+              "id": "m02_frame_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Trä?",
+              "id": "m02_frame_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Trä på betongplatta. Bjälklag på varje våning och strävor i väggarna. Det blåser in från väster här.",
+              "id": "m02_frame_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Lägg in strävorna. Också där ingen ser dem.",
+              "id": "m02_frame_04"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Det är oftast där de sitter.",
+              "id": "m02_frame_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag menar det.",
+              "id": "m02_frame_06"
+            },
+            {
+              "speaker": "shirin",
+              "direction": "efter en paus",
+              "text": "Okej. Jag har läst om dig, förresten. Jag tänkte att det var lika bra att säga det.",
+              "id": "m02_frame_07"
+            },
+            {
+              "speaker": "liv",
+              "text": "Tack. Då har vi det gjort.",
+              "id": "m02_frame_08"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Säg vad du vill ha, så reser jag det.",
+              "id": "m02_frame_09"
+            }
+          ]
+        },
+        {
+          "id": "m02_nostruts",
+          "title": "Utan strävor",
+          "trigger": {
+            "event": "design_changed",
+            "plotId": "solbacken",
+            "field": "struts",
+            "equals": "none"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Om spelaren väljer bort strävor.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "Strävorna ska vara med.",
+              "id": "m02_nostruts_01"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Då väljer du dem. Det är du som är byggherre.",
+              "id": "m02_nostruts_02"
+            }
+          ]
+        },
+        {
+          "id": "m02_nofloors",
+          "title": "Utan bjälklag",
+          "trigger": {
+            "event": "design_changed",
+            "plotId": "solbacken",
+            "field": "floorBeams",
+            "equals": false
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Om spelaren väljer bort bjälklag.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Utan bjälklag blir övervåningen mest en trevlig tanke.",
+              "id": "m02_nofloors_01"
+            }
+          ]
+        },
+        {
+          "id": "m02_raised",
+          "title": "Stommen står",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "frame"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "När stommen har rests.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Där står den. Två våningar, enligt ritning.",
+              "id": "m02_raised_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Den ser mindre ut än jag trodde.",
+              "id": "m02_raised_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Det gör de alltid innan någon har ställt in en soffa.",
+              "id": "m02_raised_03"
+            }
+          ]
+        },
+        {
+          "id": "m02_oath",
+          "title": "Intyget",
+          "trigger": {
+            "event": "oath_opened",
+            "plotId": "solbacken"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Första gången byggintyget visas, innan spelaren stämplar.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "gunvor",
+              "text": "Gunvor Tall, besiktningsman. Har Birger kvar den där lappen om Hammurabi?",
+              "id": "m02_oath_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Tydligen. Den som bygger svarar för huset.",
+              "id": "m02_oath_02"
+            },
+            {
+              "speaker": "gunvor",
+              "text": "Med sitt liv, har jag läst. Lappen saknar juridisk verkan.",
+              "id": "m02_oath_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag stämplar ändå.",
+              "id": "m02_oath_04"
+            },
+            {
+              "speaker": "gunvor",
+              "text": "Marén. Det var länge sedan.",
+              "id": "m02_oath_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Fem år.",
+              "id": "m02_oath_06"
+            },
+            {
+              "speaker": "gunvor",
+              "text": "Stämpla då. Jag väntar. Det gjorde jag förra gången också.",
+              "id": "m02_oath_07"
+            }
+          ]
+        },
+        {
+          "id": "m02_cancel",
+          "title": "Tvekan",
+          "trigger": {
+            "event": "oath_cancelled",
+            "plotId": "solbacken"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Om spelaren avbryter intyget.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "gunvor",
+              "text": "Klokt att titta en gång till. Det gör alldeles för få.",
+              "id": "m02_cancel_01"
+            }
+          ]
+        },
+        {
+          "id": "m02_load",
+          "title": "Höststorm",
+          "trigger": {
+            "event": "load_test_started",
+            "plotId": "solbacken"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "När lastprovet startar.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "gunvor",
+              "text": "Nu provar vi den. Höststorm och regn.",
+              "id": "m02_load_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Håll ihop nu.",
+              "id": "m02_load_02"
+            }
+          ]
+        },
+        {
+          "id": "m02_done",
+          "title": "Godkänt",
+          "trigger": {
+            "event": "project_report_closed",
+            "plotId": "solbacken",
+            "ok": true
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Efter rapporten. Fönstren tänds i villan.",
+          "lines": [
+            {
+              "speaker": "gunvor",
+              "text": "Inga brott. Spänningarna ligger där de ska. Jag har sett sämre. Jag har sett mycket sämre, uppfört av folk med dyrare skor.",
+              "id": "m02_done_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Är det ett godkänt?",
+              "id": "m02_done_02"
+            },
+            {
+              "speaker": "gunvor",
+              "text": "Det är ett godkänt.",
+              "id": "m02_done_03"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Jag ringer Amira.",
+              "id": "m02_done_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vänta. Jag ringer.",
+              "id": "m02_done_05"
+            }
+          ]
+        },
+        {
+          "id": "m02_keys",
+          "title": "Nyckeln under stenen",
+          "trigger": {
+            "event": "scene_end",
+            "sceneId": "m02_done"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Liv ringer Amira.",
+          "lines": [
+            {
+              "speaker": "amira",
+              "text": "Amira.",
+              "id": "m02_keys_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Det är Liv på Structon. Taket ligger på.",
+              "id": "m02_keys_02"
+            },
+            {
+              "speaker": "amira",
+              "text": "Och du ringer först när du vet. Tack för det.",
+              "if": {
+                "flag": "m02_lofte",
+                "equals": "forsiktig"
+              },
+              "id": "m02_keys_03"
+            },
+            {
+              "speaker": "amira",
+              "text": "Då får du komma förbi och säga det till honom. Han har redan frågat två gånger.",
+              "if": {
+                "flag": "m02_lofte",
+                "equals": "varm"
+              },
+              "id": "m02_keys_04"
+            },
+            {
+              "speaker": "amira",
+              "text": "Är det sant? Får vi flytta in nu?",
+              "id": "m02_keys_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Ni får flytta in nu.",
+              "id": "m02_keys_06"
+            },
+            {
+              "speaker": "amira",
+              "direction": "bort från luren",
+              "text": "Elias! Elias, kom. Vi har fått ett kök.",
+              "id": "m02_keys_07"
+            }
+          ]
+        }
+      ],
+      "reward": {
+        "cash": 0,
+        "unlocks": [
+          "m03"
+        ]
+      }
+    },
+    {
+      "id": "m03",
+      "act": 1,
+      "title": "Första hyran",
+      "giver": "daniel",
+      "requires": [
+        "m02"
+      ],
+      "mood": "dag",
+      "summary": "Den första hyran kommer in. Banken vill se resultat i Gamla stan, och på Södermalm väntar både ett kärr och ett bekant ansikte.",
+      "objectives": [
+        {
+          "id": "rent",
+          "type": "collect_rent",
+          "text": "Låt den första hyran komma in",
+          "amount": 10000
+        },
+        {
+          "id": "bank",
+          "type": "drive_to",
+          "text": "Möt Daniel Osei i Gamla stan",
+          "locationId": "gamla_stan",
+          "requireStop": true
+        },
+        {
+          "id": "look",
+          "type": "drive_to",
+          "text": "Titta på Kärrtomten på Södermalm",
+          "locationId": "karrtomten",
+          "requireStop": true
+        }
+      ],
+      "scenes": [
+        {
+          "id": "m03_call",
+          "title": "Banken",
+          "trigger": {
+            "event": "mission_start"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Strax efter att Solbacken är klar.",
+          "lines": [
+            {
+              "speaker": "daniel",
+              "text": "Daniel Osei, Fjärdbanken. Jag ser att Solbacken är godkänd.",
+              "id": "m03_call_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Ryktet går fort.",
+              "id": "m03_call_02"
+            },
+            {
+              "speaker": "daniel",
+              "text": "Siffror går fortare. När första hyran har kommit in ses vi i Gamla stan. Jag bjuder på lunch.",
+              "id": "m03_call_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vad kostar den?",
+              "id": "m03_call_04"
+            },
+            {
+              "speaker": "daniel",
+              "direction": "road",
+              "text": "En kvart.",
+              "id": "m03_call_05"
+            }
+          ]
+        },
+        {
+          "id": "m03_rent",
+          "title": "Pengar på kontot",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "rent"
+          },
+          "channel": "sms",
+          "blocking": false,
+          "note": "Sms från Amira.",
+          "lines": [
+            {
+              "speaker": "amira",
+              "text": "Första hyran är betald. Elias har packat upp alla böcker. Nu ligger de på golvet.",
+              "id": "m03_rent_01"
+            }
+          ]
+        },
+        {
+          "id": "m03_bank",
+          "title": "Lunch stående",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "bank"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Daniel väntar vid korvkiosken i grändmynningen, i en alldeles för tunn rock.",
+          "choice": {
+            "id": "m03_c1",
+            "prompt": "Hur möter Liv beskedet?",
+            "flag": "m03_bank",
+            "options": [
+              {
+                "id": "rak",
+                "label": "\"Säg namnet.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Säg namnet.",
+                    "id": "m03_bank_12"
+                  },
+                  {
+                    "speaker": "daniel",
+                    "text": "Vinterkrona. Mårten Halling ringde i morse och undrade hur du mådde.",
+                    "id": "m03_bank_13"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "Vad svarade du?",
+                    "id": "m03_bank_14"
+                  },
+                  {
+                    "speaker": "daniel",
+                    "text": "Att mina kunder alltid mår utmärkt. Det är sällan sant, men det är konfidentiellt.",
+                    "id": "m03_bank_15"
+                  }
+                ]
+              },
+              {
+                "id": "affar",
+                "label": "\"Vad behöver banken se?\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Säg bara vad banken behöver se.",
+                    "id": "m03_bank_16"
+                  },
+                  {
+                    "speaker": "daniel",
+                    "text": "Ett hus på svår mark som bär sig. Då släpper jag fram Tegelkanten.",
+                    "id": "m03_bank_17"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "Jag vill bygga sådant som håller i hundra år.",
+                    "id": "m03_bank_18"
+                  },
+                  {
+                    "speaker": "daniel",
+                    "text": "Gör båda. Det är därför det är svårt.",
+                    "id": "m03_bank_19"
+                  }
+                ]
+              }
+            ]
+          },
+          "afterChoice": [
+            {
+              "speaker": "daniel",
+              "text": "Åk och titta. Bara titta. Det brukar räcka för folk som du.",
+              "id": "m03_bank_20"
+            }
+          ],
+          "lines": [
+            {
+              "speaker": "daniel",
+              "text": "Varsågod. Korv med bröd. Vår representationsbudget är också granskad.",
+              "id": "m03_bank_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Du hade kunnat ta det på telefon.",
+              "id": "m03_bank_02"
+            },
+            {
+              "speaker": "daniel",
+              "text": "På telefon hör man inte när folk tvekar. Hur går det med Birger?",
+              "id": "m03_bank_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Han är sig lik.",
+              "id": "m03_bank_04"
+            },
+            {
+              "speaker": "daniel",
+              "text": "Det var det jag var rädd för. En villa är trevligt, Liv. Banken behöver se att ni klarar svår mark också.",
+              "id": "m03_bank_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Kärrtomten.",
+              "id": "m03_bank_06"
+            },
+            {
+              "speaker": "daniel",
+              "text": "Blöt lera, kort byggtid, trafik inpå knuten. Tre byggherrar har tackat nej.",
+              "id": "m03_bank_07"
+            },
+            {
+              "speaker": "liv",
+              "text": "Fyra, om jag har något vett kvar.",
+              "id": "m03_bank_08"
+            },
+            {
+              "speaker": "daniel",
+              "text": "Åk dit och bestäm dig, så släpper jag pengar till bygget. Blir det bra öppnar jag för nästa. Misslyckas ni går resten av tomterna till nästa namn på listan.",
+              "id": "m03_bank_09"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vilket är?",
+              "id": "m03_bank_10"
+            },
+            {
+              "speaker": "daniel",
+              "text": "Du vet vilket det är.",
+              "id": "m03_bank_11"
+            }
+          ]
+        },
+        {
+          "id": "m03_drive",
+          "title": "Söderut",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "look"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Birger ringer på vägen söderut.",
+          "onArrival": "drop",
+          "lines": [
+            {
+              "speaker": "birger",
+              "text": "Vad sa Osei?",
+              "id": "m03_drive_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Att Vinterkrona står näst på tur. Visste du det?",
+              "id": "m03_drive_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Jag visste att någon gjorde det.",
+              "id": "m03_drive_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Birger.",
+              "id": "m03_drive_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Kör försiktigt. Det är blött på Söder.",
+              "id": "m03_drive_05"
+            }
+          ]
+        },
+        {
+          "id": "m03_look",
+          "title": "Kärrtomten",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "look"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "En lågt liggande tomt vid en trafikerad gata. Vatten i hjulspåren. En äldre man i regnrock står vid staketet.",
+          "lines": [
+            {
+              "speaker": "ragnar",
+              "text": "Ställ dig inte där. Där sjönk en skottkärra i våras.",
+              "id": "m03_look_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Liv Marén, Structon.",
+              "id": "m03_look_02"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "Ragnar Ek. Jag bor i trähuset intill. Har gjort det i fyrtiosex år.",
+              "id": "m03_look_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vad stod här innan?",
+              "id": "m03_look_04"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "Ett gult trähus. Det lutade lite mer för varje år. Till slut fick man lägga en kil under sängen.",
+              "id": "m03_look_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Ingen pålning.",
+              "id": "m03_look_06"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "De ställde det på leran och hoppades. Är det ditt nu?",
+              "id": "m03_look_07"
+            },
+            {
+              "speaker": "liv",
+              "text": "Kanske.",
+              "id": "m03_look_08"
+            },
+            {
+              "speaker": "marten",
+              "direction": "bakom dem",
+              "text": "Säg nej, Liv. Det är ett vänligt råd.",
+              "id": "m03_look_09"
+            }
+          ]
+        },
+        {
+          "id": "m03_marten",
+          "title": "Mårten",
+          "trigger": {
+            "event": "scene_end",
+            "sceneId": "m03_look"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Mårten Halling har stannat en bit bort vid staketet.",
+          "choice": {
+            "id": "m03_c2",
+            "prompt": "Vad svarar Liv Mårten?",
+            "flag": "m03_marten",
+            "options": [
+              {
+                "id": "kall",
+                "label": "\"Hälsa styrelsen.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Hälsa styrelsen att jag har det bra.",
+                    "id": "m03_marten_08"
+                  },
+                  {
+                    "speaker": "marten",
+                    "text": "Det ska jag göra. Några av dem minns dig fortfarande med värme.",
+                    "id": "m03_marten_09"
+                  }
+                ]
+              },
+              {
+                "id": "vass",
+                "label": "\"Läste du någonsin min avvikelserapport?\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Läste du någonsin min avvikelserapport om Sjustjärnan?",
+                    "id": "m03_marten_10"
+                  },
+                  {
+                    "speaker": "marten",
+                    "text": "Vilken av dem? Du skrev många.",
+                    "id": "m03_marten_11"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "Den sista.",
+                    "id": "m03_marten_12"
+                  },
+                  {
+                    "speaker": "marten",
+                    "text": "Den som drogs tillbaka? Den finns väl inte, då.",
+                    "id": "m03_marten_13"
+                  }
+                ]
+              }
+            ]
+          },
+          "afterChoice": [
+            {
+              "speaker": "marten",
+              "text": "Fundera på saken. Och hälsa Birger. Fråga hur det står till med hans arkiv.",
+              "id": "m03_marten_14"
+            },
+            {
+              "speaker": "liv",
+              "direction": "ensam",
+              "text": "Shirin? Det är jag. Ta fram allt du har om pålar.",
+              "id": "m03_marten_15"
+            }
+          ],
+          "lines": [
+            {
+              "speaker": "liv",
+              "text": "Mårten.",
+              "id": "m03_marten_01"
+            },
+            {
+              "speaker": "marten",
+              "text": "Du ser pigg ut. Nattlivet klär dig tydligen.",
+              "id": "m03_marten_02"
+            },
+            {
+              "speaker": "liv",
+              "text": "Vad gör du här?",
+              "id": "m03_marten_03"
+            },
+            {
+              "speaker": "marten",
+              "text": "Detsamma som du. Låt tomten vara och kom tillbaka till oss. Vi har planer för Hamnläget, den dag ni släpper förturen.",
+              "id": "m03_marten_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Har du pratat med Daniel?",
+              "id": "m03_marten_05"
+            },
+            {
+              "speaker": "marten",
+              "text": "Jag pratar med alla. Det är så en stad fungerar.",
+              "id": "m03_marten_06"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "Jag går in. Det drar kallt här.",
+              "id": "m03_marten_07"
+            }
+          ]
+        }
+      ],
+      "reward": {
+        "topUpTo": 1300000,
+        "creditStep": true,
+        "label": "Utökad kredit från Fjärdbanken",
+        "unlocks": [
+          "m04"
+        ]
+      }
+    },
+    {
+      "id": "m04",
+      "act": 1,
+      "title": "Ner till berg",
+      "giver": "shirin",
+      "requires": [
+        "m03"
+      ],
+      "mood": "regn",
+      "plotId": "karrtomten",
+      "summary": "På Kärrtomten måste varje pelare stå på pålar. Tiden är knapp, och för första gången frestas Liv att stryka något ingen kommer att se.",
+      "objectives": [
+        {
+          "id": "arrive",
+          "type": "drive_to",
+          "text": "Kör till Kärrtomten",
+          "locationId": "karrtomten",
+          "requireStop": true
+        },
+        {
+          "id": "buy",
+          "type": "buy_plot",
+          "text": "Köp Kärrtomten",
+          "plotId": "karrtomten"
+        },
+        {
+          "id": "use",
+          "type": "choose_use",
+          "text": "Välj Villa som användning",
+          "plotId": "karrtomten",
+          "useIds": [
+            "villa"
+          ]
+        },
+        {
+          "id": "frame",
+          "type": "erect_frame",
+          "text": "Res en stomme på pålar till berg",
+          "plotId": "karrtomten",
+          "requiresPiles": true
+        },
+        {
+          "id": "oath",
+          "type": "submit_oath",
+          "text": "Stämpla byggintyget och lämna in det",
+          "plotId": "karrtomten"
+        },
+        {
+          "id": "complete",
+          "type": "complete_project",
+          "text": "Klara lastprovet och få huset godkänt",
+          "plotId": "karrtomten"
+        }
+      ],
+      "scenes": [
+        {
+          "id": "m04_call",
+          "title": "Leran",
+          "trigger": {
+            "event": "mission_start"
+          },
+          "channel": "phone",
+          "blocking": false,
+          "note": "Shirin ringer.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Jag har läst geotekniken. Vill du ha den korta versionen?",
+              "id": "m04_call_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Ja.",
+              "id": "m04_call_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Köp stövlar. Jag är på Kärrtomten.",
+              "id": "m04_call_03"
+            }
+          ]
+        },
+        {
+          "id": "m04_arrive",
+          "title": "Provgropen",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "arrive"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Regn. Shirin står vid provgropen innanför staketet.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Blöt, lös lera överst. Sedan mer lera. Sedan, långt ner, lite morän och berg.",
+              "id": "m04_arrive_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Hur långt?",
+              "id": "m04_arrive_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Drygt fem meter. Det går fint med pålar. Det är tiden som är problemet.",
+              "id": "m04_arrive_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Hur illa?",
+              "id": "m04_arrive_04"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Fristen är snål. Gör vi allt ordentligt blir vi sena.",
+              "id": "m04_arrive_05"
+            },
+            {
+              "speaker": "ragnar",
+              "direction": "från staketet",
+              "text": "Eller strunta i något. Det gjorde de förra gången.",
+              "id": "m04_arrive_06"
+            },
+            {
+              "speaker": "liv",
+              "text": "Hej, Ragnar.",
+              "id": "m04_arrive_07"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "Jag säger bara vad jag har sett.",
+              "id": "m04_arrive_08"
+            }
+          ]
+        },
+        {
+          "id": "m04_buy",
+          "title": "Billigast i stan",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "buy"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Efter köpet.",
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Stans billigaste tomt. Nu vet vi varför.",
+              "id": "m04_buy_01"
+            }
+          ]
+        },
+        {
+          "id": "m04_frame",
+          "title": "Frestelsen",
+          "trigger": {
+            "event": "objective_start",
+            "objectiveId": "frame"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Regnet tilltar. Med strävor blir bygget försenat.",
+          "choice": {
+            "id": "m04_c1",
+            "prompt": "Hur hanterar Liv frestelsen?",
+            "flag": "m04_avvikelse",
+            "options": [
+              {
+                "id": "protokoll",
+                "label": "\"Skriv in att jag övervägde det. Och varför vi avstår.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "Skriv i protokollet att jag övervägde att stryka strävorna. Och att vi behåller dem.",
+                    "id": "m04_frame_09"
+                  },
+                  {
+                    "speaker": "shirin",
+                    "text": "Det ser lite pinsamt ut för byggherren.",
+                    "id": "m04_frame_10"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "Bra. Då syns det att protokollet fungerar. Jag tar hellre vitet.",
+                    "id": "m04_frame_11"
+                  }
+                ]
+              },
+              {
+                "id": "forklara",
+                "label": "\"Jag ska berätta vad jag gjorde den gången.\"",
+                "lines": [
+                  {
+                    "speaker": "liv",
+                    "text": "På Sjustjärnan tog de bort strävor för att få en öppen lobby. Jag skrev en avvikelserapport.",
+                    "id": "m04_frame_12"
+                  },
+                  {
+                    "speaker": "shirin",
+                    "text": "Och sedan?",
+                    "id": "m04_frame_13"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "Sedan drog jag tillbaka den. Jag ville ha kvar jobbet. Ingen tvingade mig.",
+                    "id": "m04_frame_14"
+                  },
+                  {
+                    "speaker": "shirin",
+                    "direction": "tyst",
+                    "text": "Varför berättar du det nu?",
+                    "id": "m04_frame_15"
+                  },
+                  {
+                    "speaker": "liv",
+                    "text": "För att du ska säga emot mig nästa gång också. Behåll strävorna.",
+                    "id": "m04_frame_16"
+                  }
+                ]
+              }
+            ]
+          },
+          "afterChoice": [
+            {
+              "speaker": "shirin",
+              "text": "Pålar till berg är ett krav, så där slipper vi bråka. Men det är du som bestämmer över resten.",
+              "id": "m04_frame_17"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag vet. Ett bråk om dagen räcker.",
+              "id": "m04_frame_18"
+            }
+          ],
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Jag måste säga det, för det är mitt jobb. Stryker vi strävorna sparar vi flera dagar och håller fristen.",
+              "id": "m04_frame_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Och huset?",
+              "id": "m04_frame_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Står kvar i min beräkning. Med liten marginal.",
+              "id": "m04_frame_03"
+            },
+            {
+              "speaker": "liv",
+              "text": "Varje sen dag kostar vite. Det har vi knappt råd med.",
+              "id": "m04_frame_04"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Så du funderar på det?",
+              "id": "m04_frame_05"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag tittar bara på siffran.",
+              "id": "m04_frame_06"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Det gjorde säkert de också. På Sjustjärnan.",
+              "id": "m04_frame_07"
+            },
+            {
+              "speaker": "liv",
+              "direction": "lång paus",
+              "text": "Ja. Det var precis så det lät. Någon visade en siffra, och jag var trött.",
+              "id": "m04_frame_08"
+            }
+          ]
+        },
+        {
+          "id": "m04_nopiles",
+          "title": "Utan pålar",
+          "trigger": {
+            "event": "design_changed",
+            "plotId": "karrtomten",
+            "field": "piles",
+            "equals": false
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Om spelaren väljer bort pålar.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Utan pålar blir det en båt. En dålig båt.",
+              "id": "m04_nopiles_01"
+            }
+          ]
+        },
+        {
+          "id": "m04_nostruts",
+          "title": "Utan strävor igen",
+          "trigger": {
+            "event": "design_changed",
+            "plotId": "karrtomten",
+            "field": "struts",
+            "equals": "none"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Om spelaren ändå väljer bort strävor. Valet är tillåtet.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "shirin",
+              "text": "Vi kom ju överens om att behålla dem.",
+              "id": "m04_nostruts_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag vet vad jag sa.",
+              "id": "m04_nostruts_02"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Jag skriver in ändringen i protokollet. Så att den finns.",
+              "id": "m04_nostruts_03"
+            }
+          ]
+        },
+        {
+          "id": "m04_raised",
+          "title": "Fast botten",
+          "trigger": {
+            "event": "objective_complete",
+            "objectiveId": "frame"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "När stommen står.",
+          "lines": [
+            {
+              "speaker": "ragnar",
+              "text": "Slår ni ända ner?",
+              "id": "m04_raised_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Ända ner, Ragnar.",
+              "id": "m04_raised_02"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "Jaså. Ja, det var ju på tiden.",
+              "id": "m04_raised_03"
+            }
+          ]
+        },
+        {
+          "id": "m04_load",
+          "title": "Skredrisk",
+          "trigger": {
+            "event": "load_test_started",
+            "plotId": "karrtomten"
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "När lastprovet startar.",
+          "once": true,
+          "lines": [
+            {
+              "speaker": "gunvor",
+              "text": "Höstregn och skredrisk. Nu får vi se om pålarna gör sitt jobb.",
+              "id": "m04_load_01"
+            }
+          ]
+        },
+        {
+          "id": "m04_late",
+          "title": "Försenat",
+          "trigger": {
+            "event": "project_succeeded",
+            "plotId": "karrtomten",
+            "late": true
+          },
+          "channel": "bark",
+          "blocking": false,
+          "note": "Spelas vid rapporten om projektet blev försenat men godkänt.",
+          "lines": [
+            {
+              "speaker": "daniel",
+              "text": "Ni drog över tiden. Det blir vite.",
+              "id": "m04_late_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Jag vet. Huset står i alla fall på berg.",
+              "id": "m04_late_02"
+            }
+          ]
+        },
+        {
+          "id": "m04_done",
+          "title": "Huset som står rakt",
+          "trigger": {
+            "event": "project_report_closed",
+            "plotId": "karrtomten",
+            "ok": true
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Efter rapporten. Regnet har lättat och fönstren lyser.",
+          "lines": [
+            {
+              "speaker": "gunvor",
+              "text": "Sättningen ligger inom en millimeter. Jag letade efter något att anmärka på.",
+              "id": "m04_done_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Hittade du det?",
+              "id": "m04_done_02"
+            },
+            {
+              "speaker": "gunvor",
+              "text": "Skylten sitter snett. Huset är godkänt.",
+              "id": "m04_done_03"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "Jag var uppe på farstukvisten och lade ut min glaskula. Den låg alldeles still.",
+              "id": "m04_done_04"
+            },
+            {
+              "speaker": "liv",
+              "text": "Brukar du gå omkring med en kula?",
+              "id": "m04_done_05"
+            },
+            {
+              "speaker": "ragnar",
+              "text": "I trettio år. Hos grannen rullade ärtorna av bordet.",
+              "id": "m04_done_06"
+            },
+            {
+              "speaker": "shirin",
+              "text": "Ett rakt golv. Det är liksom hela idén.",
+              "id": "m04_done_07"
+            }
+          ]
+        },
+        {
+          "id": "m04_end",
+          "title": "Pärmen",
+          "trigger": {
+            "event": "scene_end",
+            "sceneId": "m04_done"
+          },
+          "channel": "scene",
+          "blocking": true,
+          "note": "Blå timmen. Fönstren speglas i pölarna. Birger har stigit av vid busshållplatsen och stannar en bit från huset.",
+          "mood": "bla_timmen",
+          "lines": [
+            {
+              "speaker": "birger",
+              "text": "Jag hörde att det gick vägen.",
+              "id": "m04_end_01"
+            },
+            {
+              "speaker": "liv",
+              "text": "Kom du hela vägen hit med bussen?",
+              "id": "m04_end_02"
+            },
+            {
+              "speaker": "birger",
+              "text": "Två bussar. Jag ville se det med egna ögon.",
+              "id": "m04_end_03"
+            },
+            {
+              "speaker": "birger",
+              "text": "Du sa att allt skulle stå i protokollet.",
+              "if": {
+                "flag": "m01_villkor",
+                "equals": "oppet"
+              },
+              "id": "m04_end_04"
+            },
+            {
+              "speaker": "birger",
+              "text": "Det är du som bestämmer nu. Då ska du veta allt också.",
+              "if": {
+                "flag": "m01_villkor",
+                "equals": "ansvar"
+              },
+              "id": "m04_end_05"
+            },
+            {
+              "speaker": "birger",
+              "text": "Det ligger en pärm i containern. Underst, bakom ritbordet. Det står Sjustjärnan på den.",
+              "id": "m04_end_06"
+            },
+            {
+              "speaker": "liv",
+              "text": "Det var det Mårten menade. Varför har du en sådan pärm?",
+              "id": "m04_end_07"
+            },
+            {
+              "speaker": "birger",
+              "text": "För att någon granskade stommen åt Vinterkrona den hösten.",
+              "id": "m04_end_08"
+            },
+            {
+              "speaker": "liv",
+              "text": "… Vem?",
+              "id": "m04_end_09"
+            },
+            {
+              "speaker": "birger",
+              "text": "Ta Tegelkanten först. Sedan läser vi den tillsammans.",
+              "id": "m04_end_10"
+            },
+            {
+              "speaker": "liv",
+              "text": "Birger. Vem?",
+              "id": "m04_end_11"
+            },
+            {
+              "speaker": "birger",
+              "text": "Där kommer min buss. Ta hand om dig, Liv.",
+              "id": "m04_end_12"
+            }
+          ]
+        }
+      ],
+      "reward": {
+        "topUpTo": 2200000,
+        "creditStep": true,
+        "label": "Nästa kreditsteg från Fjärdbanken",
+        "unlocks": [
+          "m05"
+        ]
+      }
+    }
+  ],
+  "sharedReactions": [
+    {
+      "id": "fail_structure",
+      "trigger": {
+        "event": "project_failed",
+        "reason": "structure"
+      },
+      "lines": [
+        {
+          "speaker": "gunvor",
+          "text": "Underkänt. Stommen höll inte. Förstärk och försök igen.",
+          "id": "fail_structure_01"
+        }
+      ]
+    },
+    {
+      "id": "fail_late",
+      "trigger": {
+        "event": "project_failed",
+        "reason": "late"
+      },
+      "lines": [
+        {
+          "speaker": "daniel",
+          "text": "Tiden har runnit ut för det här försöket. Vi tar ett nytt varv.",
+          "id": "fail_late_01"
+        }
+      ]
+    },
+    {
+      "id": "fail_rules",
+      "trigger": {
+        "event": "project_failed",
+        "reason": "constraints"
+      },
+      "lines": [
+        {
+          "speaker": "gunvor",
+          "text": "Det här stämmer inte med lovet. Läs kraven och kom tillbaka.",
+          "id": "fail_rules_01"
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "trigger": {
+        "event": "project_retry"
+      },
+      "lines": [
+        {
+          "speaker": "liv",
+          "text": "En gång till.",
+          "id": "retry_01"
+        }
+      ]
+    },
+    {
+      "id": "abandon",
+      "trigger": {
+        "event": "project_abandoned"
+      },
+      "lines": [
+        {
+          "speaker": "shirin",
+          "text": "Tomten ligger kvar. Säg till när du vill ta upp den igen.",
+          "id": "abandon_01"
+        }
+      ]
+    },
+    {
+      "id": "already",
+      "trigger": {
+        "event": "mission_plot_already_completed"
+      },
+      "lines": [
+        {
+          "speaker": "shirin",
+          "text": "Det huset står ju redan. Du ligger före mig.",
+          "id": "already_01"
+        }
+      ]
+    },
+    {
+      "id": "other_plot",
+      "trigger": {
+        "event": "other_plot_bought"
+      },
+      "once": true,
+      "lines": [
+        {
+          "speaker": "birger",
+          "text": "Den stod inte först på listan. Men det är din firma nu.",
+          "id": "other_plot_01"
+        }
+      ]
+    },
+    {
+      "id": "no_cash",
+      "trigger": {
+        "event": "purchase_refused",
+        "reason": "insufficient_cash"
+      },
+      "lines": [
+        {
+          "speaker": "daniel",
+          "text": "Kassan räcker inte än. Låt hyrorna arbeta ett tag.",
+          "id": "no_cash_01"
+        }
+      ]
+    }
+  ],
+  "optionalEvents": [
+    {
+      "id": "incident",
+      "trigger": {
+        "event": "tillbud"
+      },
+      "lines": [
+        {
+          "speaker": "shirin",
+          "text": "Ett tillbud ute vid gatan. Ingen skadad, men det kostar tid och pengar.",
+          "id": "incident_01"
+        }
+      ]
+    },
+    {
+      "id": "quality_high",
+      "trigger": {
+        "event": "project_succeeded",
+        "quality": "high"
+      },
+      "lines": [
+        {
+          "speaker": "gunvor",
+          "text": "God marginal. Hyresgästerna kommer aldrig att märka den. Det är så det ska vara.",
+          "id": "quality_high_01"
+        }
+      ]
+    }
+  ]
+}

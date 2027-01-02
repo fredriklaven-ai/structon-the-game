@@ -3,7 +3,7 @@
  * Ren logik utan Three.js.
  */
 
-import { BLOCKS, CLOCK_TOWER, LAND, MEASURE_ROUTE, NODES, OUTER_VOLUMES, PALACE, PLACES, RAILWAY, ROAD_CLASSES, SEGMENTS, START, STATION } from './map-data.js';
+import { LAND, MEASURE_ROUTE, NODES, PLACES, RAILWAY, ROAD_CLASSES, SEGMENTS, START } from './map-data.js';
 
 export * from './map-data.js';
 
@@ -68,26 +68,6 @@ export function placeFor(ref) {
     return id && Object.hasOwn(PLACES, id) ? { id, ...PLACES[id] } : null;
 }
 export const places = (kind) => Object.keys(PLACES).map(placeFor).filter((p) => !kind || p.kind === kind);
-
-/** Gråmodellens volymer: kvarteren utanför tomterna, landmärken och ytterområden. */
-export function greyVolumes() {
-    const out = [];
-    const lots = places('plot').map((p) => p.lot);
-    for (const b of BLOCKS) {
-        if (b.kind === 'park') continue;
-        const lot = lots.find((l) => inside(b, center(l).x, center(l).z));
-        const height = b.kind === 'office' ? 20 : 17;
-        if (!lot) out.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, height, kind: b.kind });
-        else {
-            out.push({ x0: b.x0, z0: b.z0, x1: lot.x0, z1: b.z1, height, kind: b.kind });
-            out.push({ x0: lot.x1, z0: b.z0, x1: b.x1, z1: b.z1, height, kind: b.kind });
-            out.push({ x0: lot.x0, z0: b.z0, x1: lot.x1, z1: lot.z0, height, kind: b.kind });
-        }
-    }
-    out.push({ ...STATION, kind: 'station' }, { ...CLOCK_TOWER, kind: 'tower' }, { ...PALACE, kind: 'palace' });
-    for (const v of OUTER_VOLUMES) out.push({ ...v, kind: 'outer' });
-    return out;
-}
 
 export const onRailway = (x, z) => inside(RAILWAY, x, z);
 

@@ -4,7 +4,8 @@
  */
 
 import { edges, rasterize, roadRect } from './grid.js';
-import { LAND, RAILWAY, ROADS, greyVolumes, linksAt, places } from './map.js';
+import { solidVolumes } from './blocks.js';
+import { LAND, RAILWAY, ROADS, linksAt, places } from './map.js';
 
 /** Rektanglar för hela gaturummet, med hörnen ifyllda i korsningar. */
 export function corridorRects(extra = 0) {
@@ -41,7 +42,7 @@ const barrierBox = (e, t = 1) => ({
 });
 
 /** Alla fasta hinder. Tomterna är inhägnade. */
-export function obstacles(volumes = greyVolumes()) {
+export function obstacles(volumes = solidVolumes()) {
     return [
         ...volumes.map(({ x0, z0, x1, z1, height, kind }) => ({ x0, z0, x1, z1, height, kind: kind || 'building' })),
         ...places('plot').map((p) => ({ ...p.lot, height: 2, kind: 'lot' })),

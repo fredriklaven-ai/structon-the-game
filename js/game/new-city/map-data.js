@@ -107,8 +107,8 @@ export const BLOCKS = [
     // Bebyggd kant i norr och öster.
     block('norrkant-1', 'stone', -30, 242, 125, 258, { edge: 'south' }),
     block('norrkant-2', 'housing', 145, 242, 227, 258, { edge: 'south' }),
-    block('ostkant-1', 'stone', 227, 30, 243, 155, { edge: 'west' }),
-    block('ostkant-2', 'housing', 227, 175, 243, 258, { edge: 'west' }),
+    block('ostkant-1', 'stone', 227, 60, 243, 155, { edge: 'west' }),
+    block('ostkant-2', 'housing', 227, 175, 243, 240, { edge: 'west' }),
     // Norr om stationen.
     block('stationskanten', 'hotel', -104, 175, -50, 235, { edge: 'south-east' })
 ];

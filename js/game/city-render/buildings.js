@@ -327,6 +327,25 @@ export function addBuilding(set, desc, lod = 0) {
     b.sides.forEach((side, i) => {
         if (side.covered >= b.height || side.hidden) return;
         const f = faceFrame(b, side);
+        if (side.blank) {
+            // Brandgavel mot en riven granntomt, med spår av det gamla huset.
+            set.get(c.wall === 'metal' ? 'concrete' : 'brick').rect(f, 0, -0.2, f.width, b.height, 0, '#b8aa9c');
+            if (lod < 2) {
+                const rng = makeRng(b.seed * 7 + i), ghost = Math.min(b.height - 2, 13.8);
+                const n = Math.max(1, Math.round(f.width / 5)), w = f.width / n;
+                const tones = ['#8f8676', '#857c6e', '#948a78', '#7f7a70', '#8c7d6c'];
+                for (let k = 0; k < n; k++) {
+                    const u0 = k * w + 0.15, u1 = (k + 1) * w - 0.15;
+                    for (let y = 0; y < ghost - 0.5; y += y ? 3.2 : 4.2) {
+                        const top = Math.min(ghost, y + (y ? 3.2 : 4.2));
+                        if (top >= ghost - 0.5 && rng() < 0.35) break;
+                        set.get('plaster').rect(f, u0, y + 0.15, u1, top - 0.15, 0.03, pick(rng, tones));
+                        if (rng() < 0.3) set.get('brick').rect(f, (u0 + u1) / 2 - 0.6, y + 0.15, (u0 + u1) / 2 + 0.6, y + 2.2, 0.05, '#9a8c80');
+                    }
+                }
+            }
+            return;
+        }
         groundFloor(set, c, f, side, i, lod);
         upperFloors(set, c, f, side, i, lod);
     });

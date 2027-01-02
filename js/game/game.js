@@ -27,6 +27,7 @@ import {
     driveInputFromKeys,
     nearestLandmark,
     nearestPlot,
+    plotGuide,
     plotSite,
     stepCar
 } from './city.js';
@@ -483,10 +484,10 @@ export class StructonGame {
         if (testHud) testHud.style.display = 'none';
         if (!this.company.car) this.company.car = createCar();
         this.setDriveChrome(true);
-        this.cityView?.syncProperties(this.company.completed);
+        this.cityView?.syncPlots(this.company.completed);
         this.updateDriveHud();
         this.saveCompany();
-        this.showToast('Kör till en tomt. WASD eller pilarna styr bilen.');
+        this.showToast('Kör mot tomten som står i rutan. WASD eller pilarna styr bilen.');
     }
 
     setDriveChrome(driving) {
@@ -521,21 +522,36 @@ export class StructonGame {
         this.updateDriveHud();
     }
 
+    completedPlot(plotId) {
+        return this.company.completed.find((item) => item.plotId === plotId) || null;
+    }
+
     updateDriveHud() {
         const speedEl = document.getElementById('drive-speed');
         const placeEl = document.getElementById('drive-place');
         const actionBtn = document.getElementById('drive-plot-btn');
         if (speedEl) speedEl.innerText = `${Math.round(Math.abs(this.company.car?.speed || 0) * 3.6)} km/h`;
         const plot = this.nearbyPlotId ? plotById(this.nearbyPlotId) : null;
-        const done = plot ? this.company.completed.find((item) => item.plotId === plot.id) : null;
+        const guide = this.company.car
+            ? plotGuide(this.company.car.x, this.company.car.z, this.company.car.heading)
+            : null;
+        const done = plot ? this.completedPlot(plot.id) : null;
         const rentRate = Math.round(portfolioRentPerSecond(this.company));
         if (placeEl) {
             const landmark = this.company.car ? nearestLandmark(this.company.car.x, this.company.car.z) : null;
-            if (done) {
+            if (plot && done) {
                 const use = useById(done.useId);
-                placeEl.innerText = `${plot.name} · din ${use?.name || 'fastighet'}`;
+                const noun = use ? use.name.toLowerCase() : 'hus';
+                const ready = done.useId === 'villa' ? 'färdig' : 'färdigt';
+                placeEl.innerText = `${plot.name} · ${ready} ${noun}`;
             } else if (plot) {
                 placeEl.innerText = `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`;
+            } else if (guide) {
+                const guided = plotById(guide.id);
+                const guidedDone = this.completedPlot(guide.id);
+                const meters = Math.round(guide.distance);
+                const status = guidedDone ? 'färdigt hus' : (guide.zone === 'city' ? 'tomt' : 'exploatering');
+                placeEl.innerText = `${guided?.name || guide.id} · ${status} · ${meters} m ${guide.steer}, ${guide.compass}`;
             } else {
                 placeEl.innerText = landmark ? landmark.name : 'Kör på stadens gator';
             }
@@ -548,7 +564,8 @@ export class StructonGame {
             rentEl.style.display = rentRate > 0 ? '' : 'none';
         }
         if (actionBtn) {
-            actionBtn.style.display = plot ? 'inline-flex' : 'none';
+            const canOpen = !!plot && !done;
+            actionBtn.style.display = canOpen ? 'inline-flex' : 'none';
             actionBtn.innerText = plot ? `Öppna ${plot.name}` : 'Öppna tomt';
         }
         const levelNameEl = document.getElementById('hud-level-name');
@@ -560,6 +577,10 @@ export class StructonGame {
     openNearbyPlot() {
         if (!this.nearbyPlotId) {
             this.showToast('Kör närmare en tomt.');
+            return;
+        }
+        if (this.completedPlot(this.nearbyPlotId)) {
+            this.showToast('Huset står redan på tomten.');
             return;
         }
         this.isPaused = true;
@@ -1146,7 +1167,7 @@ export class StructonGame {
             this.company.ownedPlotIds = this.company.ownedPlotIds.filter((id) => id !== plot.id);
             this.company.active = null;
             this.audio.playVictory();
-            this.cityView?.syncProperties(this.company.completed);
+            this.cityView?.syncPlots(this.company.completed);
         } else {
             this.audio.playAlarm();
         }

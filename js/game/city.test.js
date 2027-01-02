@@ -10,6 +10,10 @@ import {
     LANDMARKS,
     nearestLandmark,
     nearestPlot,
+    plotGuide,
+    steerHint,
+    PLOT_GUIDE_REACH,
+    PLOT_REACH,
     onRoad,
     plotBuildingPoint,
     RAIL_BRIDGE,
@@ -118,6 +122,28 @@ test('innersta staden har station, Vasagatan, Centralplan, vatten och slott', ()
         assert.equal(isWater(x, RAIL_BRIDGE.z0), false);
         assert.equal(isWater(x, RAIL_BRIDGE.z1), false);
     }
+});
+
+test('körvyn namnger närmaste tomt redan från Centralstationen', () => {
+    const fromStation = nearestPlot(6, 72);
+    assert.equal(fromStation, null);
+    const guide = plotGuide(6, 72, Math.PI / 2);
+    assert.ok(guide);
+    assert.equal(guide.id, 'citylaget');
+    assert.ok(guide.distance > PLOT_REACH);
+    assert.ok(guide.distance < PLOT_GUIDE_REACH);
+    assert.equal(guide.close, false);
+    assert.equal(guide.compass, 'öster');
+    assert.equal(guide.steer, 'rakt fram');
+    assert.equal(steerHint(0, 10, 0), 'åt höger');
+    assert.equal(steerHint(0, -10, 0), 'åt vänster');
+    assert.equal(steerHint(Math.PI / 2, 0, 10), 'åt vänster');
+    let turning = { ...CAR_START, heading: 0, speed: 8 };
+    turning = stepCar(turning, { throttle: 0, steer: 1, brake: false }, 0.05);
+    assert.ok(turning.heading > 0);
+    const atPlot = plotGuide(CITY_PLOTS.citylaget.x, CITY_PLOTS.citylaget.z, 0);
+    assert.equal(atPlot.close, true);
+    assert.equal(atPlot.id, 'citylaget');
 });
 
 test('bilen kan köras förbi Centralstationen och Kungliga slottet', () => {

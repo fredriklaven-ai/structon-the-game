@@ -99,6 +99,14 @@ function facadeTexture(kind, seed) {
                 ctx.fillStyle = `rgba(70,74,78,${0.08 + hash(seed + i) * 0.1})`;
                 ctx.fillRect(hash(i + seed) * w, hash(i + seed + 3) * h, 18, 10);
             }
+        } else if (kind === 'wood') {
+            ctx.fillStyle = '#8f3d32';
+            ctx.fillRect(0, 0, w, h);
+            for (let y = 0; y < h; y += 8) {
+                const tone = 120 + Math.floor(hash(seed + y) * 30);
+                ctx.fillStyle = `rgb(${tone},${tone - 62},${tone - 70})`;
+                ctx.fillRect(0, y, w, 6);
+            }
         } else {
             ctx.fillStyle = '#d2c3ad';
             ctx.fillRect(0, 0, w, h);
@@ -144,6 +152,49 @@ function facadeTexture(kind, seed) {
     });
 }
 
+function finishedFacadeTexture(kind, floors, seed) {
+    const rows = Math.max(2, floors);
+    return canvasTexture(256, 128 * rows, (ctx, w, h) => {
+        if (kind === 'wood') {
+            ctx.fillStyle = '#9a4034';
+            ctx.fillRect(0, 0, w, h);
+            for (let y = 0; y < h; y += 10) {
+                const tone = 132 + Math.floor(hash(seed + y) * 24);
+                ctx.fillStyle = `rgb(${tone},${tone - 70},${tone - 78})`;
+                ctx.fillRect(0, y, w, 7);
+            }
+        } else if (kind === 'brick') {
+            ctx.fillStyle = '#8d5340';
+            ctx.fillRect(0, 0, w, h);
+        } else if (kind === 'glass') {
+            ctx.fillStyle = '#6d7c88';
+            ctx.fillRect(0, 0, w, h);
+        } else {
+            ctx.fillStyle = '#9aa0a4';
+            ctx.fillRect(0, 0, w, h);
+        }
+        const cols = kind === 'glass' ? 4 : 3;
+        const marginX = 28;
+        const gapX = 22;
+        const cellW = (w - marginX * 2 - gapX * (cols - 1)) / cols;
+        const rowH = h / rows;
+        const cellH = Math.min(36, rowH * 0.38);
+        for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+                const x = marginX + col * (cellW + gapX);
+                const y = row * rowH + rowH * 0.22;
+                ctx.fillStyle = kind === 'glass' ? '#d5e4ee' : '#f3e2b8';
+                ctx.fillRect(x, y, cellW, cellH);
+                ctx.strokeStyle = '#f7f1e6';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(x, y, cellW, cellH);
+            }
+        }
+        ctx.fillStyle = '#3d2a22';
+        ctx.fillRect(w / 2 - 16, h - 34, 32, 34);
+    });
+}
+
 function skyTexture() {
     return canvasTexture(16, 256, (ctx, w, h) => {
         const gradient = ctx.createLinearGradient(0, 0, 0, h);
@@ -178,7 +229,7 @@ export class CityView {
         this.car = null;
         this.built = false;
         this.plotGroups = {};
-        this._propertyKey = '';
+        this.plotLooks = {};
         this._setupLights();
         this._setupSky();
     }
@@ -437,7 +488,7 @@ export class CityView {
     }
 
     _plotOccupies(x, z) {
-        return Object.values(CITY_PLOTS).some((site) => Math.hypot(site.x - x, site.z - z) < 18);
+        return Object.values(CITY_PLOTS).some((site) => Math.hypot(site.x - x, site.z - z) < 26);
     }
 
     _landmarkOccupies(x, z) {
@@ -971,13 +1022,22 @@ export class CityView {
 
     _addPlots() {
         this.plotGroups = {};
+        this.plotLooks = {};
         for (const [id, site] of Object.entries(CITY_PLOTS)) {
             const group = new THREE.Group();
             group.position.set(site.x, 0, site.z);
             group.userData.plotId = id;
-            this._fillVacantPlot(group, id, site);
             this.plotGroups[id] = group;
             this.scene.add(group);
+            this._fillPlot(id, null);
+        }
+    }
+
+    syncPlots(completed = []) {
+        this.ensureBuilt();
+        const done = new Map((completed || []).map((item) => [item.plotId, item]));
+        for (const id of Object.keys(CITY_PLOTS)) {
+            this._fillPlot(id, done.get(id) || null);
         }
     }
 
@@ -987,96 +1047,170 @@ export class CityView {
             group.remove(child);
             child.traverse?.((node) => {
                 node.geometry?.dispose?.();
-                if (Array.isArray(node.material)) node.material.forEach((mat) => mat.dispose?.());
-                else node.material?.dispose?.();
+                const material = node.material;
+                if (Array.isArray(material)) material.forEach((item) => item.dispose?.());
+                else material?.dispose?.();
             });
         }
     }
 
-    _fillVacantPlot(group, id, site) {
-        const gravel = gravelTexture();
-            if (site.site === 'demolished') {
-                const slab = new THREE.Mesh(
-                    new THREE.BoxGeometry(6.2, 0.16, 5.6),
-                    new THREE.MeshStandardMaterial({ map: gravel, color: '#9a9086', roughness: 0.96 })
-                );
-                slab.position.y = 0.08;
-                slab.receiveShadow = true;
-                group.add(slab);
-                for (let i = 0; i < 9; i++) {
-                    const rubble = new THREE.Mesh(
-                        new THREE.DodecahedronGeometry(0.38 + hash(i + id.length) * 0.55),
-                        new THREE.MeshStandardMaterial({ color: i % 2 ? '#7a7068' : '#8d5a45', roughness: 1 })
-                    );
-                    rubble.position.set(-2.1 + i * 0.5, 0.38, -1.4 + (i % 3) * 1.1);
-                    rubble.rotation.set(hash(i) * 2, hash(i + 2) * 2, hash(i + 4));
-                    rubble.castShadow = true;
-                    group.add(rubble);
-                }
-                for (const [fx, fz, fw, fd] of [[0, 2.9, 6.4, 0.1], [0, -2.9, 6.4, 0.1], [3.15, 0, 0.1, 5.8], [-3.15, 0, 0.1, 5.8]]) {
-                    const fence = new THREE.Mesh(
-                        new THREE.BoxGeometry(fw, 1.35, fd),
-                        new THREE.MeshStandardMaterial({ color: '#d6a23a', roughness: 0.48, metalness: 0.22 })
-                    );
-                    fence.position.set(fx, 0.78, fz);
-                    fence.castShadow = true;
-                    group.add(fence);
-                }
-            } else {
-                const field = new THREE.Mesh(
-                    new THREE.BoxGeometry(26, 0.1, 20),
-                    new THREE.MeshStandardMaterial({ color: '#6f8a4c', roughness: 1 })
-                );
-                field.position.y = 0.05;
-                field.receiveShadow = true;
-                group.add(field);
-                for (let i = 0; i < 5; i++) {
-                    const stake = new THREE.Mesh(
-                        new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6),
-                        new THREE.MeshStandardMaterial({ color: '#d9c7a2' })
-                    );
-                    stake.position.set(-9 + i * 4.5, 0.85, 7.4);
-                    group.add(stake);
-                    const flag = new THREE.Mesh(
-                        new THREE.BoxGeometry(0.55, 0.28, 0.04),
-                        new THREE.MeshStandardMaterial({ color: '#c9842a' })
-                    );
-                    flag.position.set(-8.7 + i * 4.5, 1.5, 7.4);
-                    group.add(flag);
-                }
-            }
-            const post = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8),
-                new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.3, roughness: 0.5 })
-            );
-            post.position.set(-1.4, 1.2, site.site === 'demolished' ? 2.2 : 8.4);
-            group.add(post);
-            const sign = new THREE.Mesh(
-                new THREE.BoxGeometry(3.2, 1.15, 0.1),
-                new THREE.MeshStandardMaterial({ color: site.zone === 'city' ? '#c9842a' : '#2f6f8f' })
-            );
-            sign.position.set(0, 2.15, site.site === 'demolished' ? 2.2 : 8.4);
-            sign.castShadow = true;
-            group.add(sign);
+    _fillPlot(id, completed) {
+        const site = CITY_PLOTS[id];
+        const group = this.plotGroups[id];
+        if (!site || !group) return;
+        const look = completed
+            ? `done:${completed.useId || 'villa'}:${completed.floors || 0}:${completed.area || 0}`
+            : 'open';
+        if (this.plotLooks[id] === look) return;
+        this.plotLooks[id] = look;
+        this._clearGroup(group);
+        if (completed) this._addFinishedHouse(group, site, completed, id);
+        else if (site.site === 'demolished') this._addDemolishedSite(group, id);
+        else this._addOpenField(group);
+        this._addPlotSign(group, site, !!completed);
     }
 
-    _fillCompletedPlot(group, id, site, completion) {
-        const spec = playerBuildingSpec(completion, site);
-        const seed = id.length * 17 + (completion.floors || 2) * 9;
+    _addDemolishedSite(group, id) {
+        const gravel = gravelTexture();
+        const slab = new THREE.Mesh(
+            new THREE.BoxGeometry(6.2, 0.16, 5.6),
+            new THREE.MeshStandardMaterial({ map: gravel, color: '#9a9086', roughness: 0.96 })
+        );
+        slab.position.y = 0.08;
+        slab.receiveShadow = true;
+        group.add(slab);
+        for (let i = 0; i < 9; i++) {
+            const rubble = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(0.38 + hash(i + id.length) * 0.55),
+                new THREE.MeshStandardMaterial({ color: i % 2 ? '#7a7068' : '#8d5a45', roughness: 1 })
+            );
+            rubble.position.set(-2.1 + i * 0.5, 0.38, -1.4 + (i % 3) * 1.1);
+            rubble.rotation.set(hash(i) * 2, hash(i + 2) * 2, hash(i + 4));
+            rubble.castShadow = true;
+            group.add(rubble);
+        }
+        for (const [fx, fz, fw, fd] of [[0, 2.9, 6.4, 0.1], [0, -2.9, 6.4, 0.1], [3.15, 0, 0.1, 5.8], [-3.15, 0, 0.1, 5.8]]) {
+            const fence = new THREE.Mesh(
+                new THREE.BoxGeometry(fw, 1.35, fd),
+                new THREE.MeshStandardMaterial({ color: '#d6a23a', roughness: 0.48, metalness: 0.22 })
+            );
+            fence.position.set(fx, 0.78, fz);
+            fence.castShadow = true;
+            group.add(fence);
+        }
+    }
+
+    _addOpenField(group) {
+        const field = new THREE.Mesh(
+            new THREE.BoxGeometry(26, 0.1, 20),
+            new THREE.MeshStandardMaterial({ color: '#6f8a4c', roughness: 1 })
+        );
+        field.position.y = 0.05;
+        field.receiveShadow = true;
+        group.add(field);
+        for (let i = 0; i < 5; i++) {
+            const stake = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6),
+                new THREE.MeshStandardMaterial({ color: '#d9c7a2' })
+            );
+            stake.position.set(-9 + i * 4.5, 0.85, 7.4);
+            group.add(stake);
+            const flag = new THREE.Mesh(
+                new THREE.BoxGeometry(0.55, 0.28, 0.04),
+                new THREE.MeshStandardMaterial({ color: '#c9842a' })
+            );
+            flag.position.set(-8.7 + i * 4.5, 1.5, 7.4);
+            group.add(flag);
+        }
+    }
+
+    _finishedHouseSpec(useId, site) {
+        const city = site.site === 'demolished';
+        if (useId === 'office') {
+            return { floors: 4, kind: 'glass', w: city ? 5.2 : 8.2, d: city ? 4.6 : 7.2, pitched: false };
+        }
+        if (useId === 'apartments') {
+            return { floors: 3, kind: 'brick', w: city ? 5.4 : 8.6, d: city ? 4.8 : 7.4, pitched: false };
+        }
+        if (useId === 'shopping') {
+            return { floors: 2, kind: 'concrete', w: city ? 5.8 : 11.5, d: city ? 5.1 : 9.2, pitched: false };
+        }
+        return { floors: 2, kind: 'wood', w: city ? 4.8 : 6.4, d: city ? 4.4 : 5.6, pitched: true };
+    }
+
+    _addFinishedHouse(group, site, completion, id) {
+        const built = playerBuildingSpec(completion, site);
+        const fallback = this._finishedHouseSpec(completion?.useId || 'villa', site);
+        const w = built.width || fallback.w;
+        const d = built.depth || fallback.d;
+        const floors = built.floors || fallback.floors;
+        const kind = built.kind === 'plaster' ? 'wood' : (built.kind || fallback.kind);
+        const pitched = kind === 'wood' || completion?.useId === 'villa';
         const point = plotBuildingPoint(site);
         const ox = point ? point.x - site.x : 0;
         const oz = point ? point.z - site.z : 0;
-        const building = this._makeBuilding(0, 0, spec.width, spec.depth, spec.floors, spec.kind, seed);
-        building.position.set(ox, 0, oz);
-        group.add(building);
-        this._addPlayerFrame(group, spec.bars, ox, oz);
-        const plaque = new THREE.Mesh(
-            new THREE.BoxGeometry(2.4, 0.7, 0.08),
-            new THREE.MeshStandardMaterial({ color: '#2f6f8f', roughness: 0.5, metalness: 0.2 })
+
+        const yard = new THREE.Mesh(
+            new THREE.BoxGeometry(site.site === 'demolished' ? 7.2 : 16, 0.08, site.site === 'demolished' ? 6.6 : 12),
+            new THREE.MeshStandardMaterial({ color: '#6d8a52', roughness: 1 })
         );
-        plaque.position.set(ox, 1.15, oz + spec.depth / 2 + 0.4);
-        plaque.castShadow = true;
-        group.add(plaque);
+        yard.position.set(ox, 0.04, oz);
+        yard.receiveShadow = true;
+        group.add(yard);
+
+        const seed = id.length * 13 + floors;
+        const h = floors * 3.15;
+        const map = finishedFacadeTexture(kind, floors, seed);
+        map.repeat.set(1, 1);
+        const body = new THREE.Mesh(
+            new THREE.BoxGeometry(w, h, d),
+            new THREE.MeshStandardMaterial({
+                map,
+                color: '#ffffff',
+                roughness: kind === 'glass' ? 0.28 : 0.74,
+                metalness: kind === 'glass' ? 0.22 : 0.04
+            })
+        );
+        body.position.set(ox, h / 2, oz);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        group.add(body);
+
+        const plinth = new THREE.Mesh(
+            new THREE.BoxGeometry(w + 0.25, 0.45, d + 0.25),
+            new THREE.MeshStandardMaterial({ color: '#6d675f', roughness: 0.88 })
+        );
+        plinth.position.set(ox, 0.22, oz);
+        plinth.castShadow = true;
+        group.add(plinth);
+
+        if (pitched) {
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.6, 4),
+                new THREE.MeshStandardMaterial({ color: '#6a3f32', roughness: 0.78 })
+            );
+            roof.position.set(ox, h + 1.2, oz);
+            roof.rotation.y = Math.PI / 4;
+            roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+            roof.castShadow = true;
+            group.add(roof);
+        } else {
+            const slab = new THREE.Mesh(
+                new THREE.BoxGeometry(w + 0.5, 0.28, d + 0.5),
+                new THREE.MeshStandardMaterial({ color: '#4d4740', roughness: 0.84 })
+            );
+            slab.position.set(ox, h + 0.12, oz);
+            slab.castShadow = true;
+            group.add(slab);
+        }
+
+        const door = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 1.9, 0.08),
+            new THREE.MeshStandardMaterial({ color: '#3d2a22', roughness: 0.7 })
+        );
+        door.position.set(ox, 0.95, oz + d / 2 + 0.05);
+        group.add(door);
+        this._addPlayerFrame(group, built.bars, ox, oz);
     }
 
     _addPlayerFrame(group, bars, ox = 0, oz = 0) {
@@ -1097,18 +1231,22 @@ export class CityView {
         }
     }
 
-    syncProperties(completed = []) {
-        this.ensureBuilt();
-        const key = (completed || []).map((item) => `${item.plotId}:${item.useId}:${item.floors}:${item.area}`).join('|');
-        if (key === this._propertyKey) return;
-        this._propertyKey = key;
-        for (const [id, group] of Object.entries(this.plotGroups)) {
-            const site = CITY_PLOTS[id];
-            const done = (completed || []).find((item) => item.plotId === id) || null;
-            this._clearGroup(group);
-            if (done) this._fillCompletedPlot(group, id, site, done);
-            else this._fillVacantPlot(group, id, site);
-        }
+    _addPlotSign(group, site, finished) {
+        const post = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8),
+            new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.3, roughness: 0.5 })
+        );
+        post.position.set(-1.4, 1.2, site.site === 'demolished' ? 3.4 : 8.4);
+        group.add(post);
+        const sign = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 1.15, 0.1),
+            new THREE.MeshStandardMaterial({
+                color: finished ? '#2f7a4a' : (site.zone === 'city' ? '#c9842a' : '#2f6f8f')
+            })
+        );
+        sign.position.set(0, 2.15, site.site === 'demolished' ? 3.4 : 8.4);
+        sign.castShadow = true;
+        group.add(sign);
     }
 
     _addStreetFurniture() {
@@ -1357,9 +1495,9 @@ export class CityView {
         }
     }
 
-    render(carState, width, height, completed) {
+    render(carState, width, height, completed = []) {
         this.resize(width, height);
-        this.syncProperties(completed);
+        this.syncPlots(completed);
         this.syncCar(carState);
         this.renderer.render(this.scene, this.camera);
     }

@@ -11,6 +11,7 @@
 
 export const ROAD_HALF_WIDTH = 5.2;
 export const PLOT_REACH = 16;
+export const PLOT_GUIDE_REACH = 220;
 
 export const CITY_PLOTS = {
     karrtomten: { x: -17, z: -43, zone: 'city', site: 'demolished', label: 'Rivningstomt', district: 'Södermalm' },
@@ -192,6 +193,40 @@ export function nearestPlot(x, z, maxDistance = PLOT_REACH) {
         }
     }
     return best;
+}
+
+function wrapAngle(angle) {
+    let value = angle;
+    while (value > Math.PI) value -= Math.PI * 2;
+    while (value < -Math.PI) value += Math.PI * 2;
+    return value;
+}
+
+export function compassName(dx, dz) {
+    const bearing = Math.atan2(dx, dz);
+    const names = ['norr', 'nordost', 'öster', 'sydost', 'söder', 'sydväst', 'väster', 'nordväst'];
+    const index = Math.round(bearing / (Math.PI / 4));
+    return names[(index + 8) % 8];
+}
+
+export function steerHint(heading, dx, dz) {
+    const delta = wrapAngle(Math.atan2(dx, dz) - (heading || 0));
+    if (Math.abs(delta) < 0.45) return 'rakt fram';
+    if (Math.abs(delta) > 2.45) return 'bakom dig';
+    return delta > 0 ? 'åt höger' : 'åt vänster';
+}
+
+export function plotGuide(x, z, heading = 0, maxDistance = PLOT_GUIDE_REACH) {
+    const plot = nearestPlot(x, z, maxDistance);
+    if (!plot) return null;
+    const dx = plot.x - x;
+    const dz = plot.z - z;
+    return {
+        ...plot,
+        compass: compassName(dx, dz),
+        steer: steerHint(heading, dx, dz),
+        close: plot.distance <= PLOT_REACH
+    };
 }
 
 export function createCar(saved) {

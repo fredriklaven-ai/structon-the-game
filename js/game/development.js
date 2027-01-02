@@ -386,6 +386,15 @@ export function structureBounds(bars) {
     };
 }
 
+export function structureGroundY(bars) {
+    let minY = Infinity;
+    for (const bar of bars || []) {
+        if (String(bar.materialKey || '').startsWith('pile')) continue;
+        minY = Math.min(minY, bar.ay, bar.by);
+    }
+    return Number.isFinite(minY) ? minY : 0;
+}
+
 export function playerBuildingSpec(completion, site) {
     const pad = site?.site === 'demolished'
         ? { maxW: 7.2, maxD: 6.4 }
@@ -393,6 +402,7 @@ export function playerBuildingSpec(completion, site) {
     const floors = Math.max(1, completion?.floors || 2);
     const kind = USE_CITY_KIND[completion?.useId] || 'plaster';
     const bounds = structureBounds(completion?.structure);
+    const groundY = structureGroundY(completion?.structure);
     const fromArea = Math.sqrt(Math.max(12, (completion?.area || 40) / floors));
     let width = bounds.width || fromArea;
     let depth = bounds.depth || fromArea * 0.72;
@@ -401,10 +411,10 @@ export function playerBuildingSpec(completion, site) {
     depth = Math.max(2.8, depth * scale);
     const bars = (completion?.structure || []).map((bar) => ({
         ax: (bar.ax - bounds.cx) * scale,
-        ay: Math.max(0.05, (bar.ay - Math.min(0, bounds.minY)) * scale),
+        ay: (bar.ay - groundY) * scale,
         az: (bar.az - bounds.cz) * scale,
         bx: (bar.bx - bounds.cx) * scale,
-        by: Math.max(0.05, (bar.by - Math.min(0, bounds.minY)) * scale),
+        by: (bar.by - groundY) * scale,
         bz: (bar.bz - bounds.cz) * scale,
         materialKey: bar.materialKey
     }));

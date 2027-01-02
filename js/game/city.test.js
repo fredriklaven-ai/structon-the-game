@@ -11,6 +11,7 @@ import {
     nearestLandmark,
     nearestPlot,
     onRoad,
+    plotBuildingPoint,
     RAIL_BRIDGE,
     ROAD_HALF_WIDTH,
     ROADS,
@@ -145,4 +146,14 @@ test('bilen kan köras förbi Centralstationen och Kungliga slottet', () => {
     }
     assert.equal(sawStation, true);
     assert.equal(sawPalace, true);
+});
+
+test('färdiga exploateringshus står vid sidan av tillfartsvägen', () => {
+    for (const id of ['solbacken', 'flygstraket', 'hamnlaget']) {
+        const site = CITY_PLOTS[id];
+        const built = plotBuildingPoint(site);
+        assert.equal(onRoad(site.x, site.z), true, id);
+        assert.equal(onRoad(built.x, built.z), false, id);
+        assert.ok(Math.hypot(built.x - site.x, built.z - site.z) > ROAD_HALF_WIDTH, id);
+    }
 });

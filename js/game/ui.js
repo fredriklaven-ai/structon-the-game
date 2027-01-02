@@ -6,6 +6,7 @@
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
 import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
+import { historyNodeRecord, nodeLockedForDelete } from './sandbox.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -362,7 +363,7 @@ export class UIManager {
         const nearestNode = this.nearestNodeAt(world);
         
         if (this.activeTool === 'delete') {
-            if (nearestNode && !nearestNode.fixed) {
+            if (nearestNode && !nodeLockedForDelete(nearestNode)) {
                 this.game.physics.removeNode(nearestNode);
                 this.game.audio.playDelete();
                 if (typeof this.game.syncConstructionDays === 'function') this.game.syncConstructionDays();
@@ -854,12 +855,8 @@ export class UIManager {
     saveState() {
         // Spara nod- och balkkonfiguration för Undo
         const snapshot = {
-            nodes: this.game.physics.nodes.map(n => ({
-                x: n.x, y: n.y, z: n.z || 0, fixed: n.fixed, soilType: n.soilType, id: n.id,
-                isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor,
-                pileHeadHeld: !!n.pileHeadHeld, pileHeadPrev: n.pileHeadPrev || null
-            })),
-            members: this.game.physics.members.filter(m => !m.isBroken).map(m => ({
+            nodes: this.game.physics.nodes.map((n) => historyNodeRecord(n)),
+            members: this.game.physics.members.map((m) => ({
                 nodeAIdx: this.game.physics.nodes.indexOf(m.nodeA),
                 nodeBIdx: this.game.physics.nodes.indexOf(m.nodeB),
                 materialKey: m.materialKey

@@ -72,6 +72,7 @@ export class PhysicsEngine {
             n.fz = 0;
             n.fixed = n.initialFixed;
             n.isBedrockPinned = n.initialBedrockPinned;
+            n.groundFounded = false;
             n.groundGripX = undefined;
             n.groundGripZ = undefined;
         }

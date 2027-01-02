@@ -53,7 +53,7 @@ import {
     isProjectStarted,
     persistActive
 } from './development.js';
-import { disastersAreLive, physicsRunsInState } from './sandbox.js';
+import { disastersAreLive, liveDisastersApplyIn, physicsRunsInState } from './sandbox.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -1066,6 +1066,10 @@ export class StructonGame {
             if (buildEl) buildEl.style.display = 'flex';
             if (testEl) testEl.style.display = 'none';
             this.showToast('Återgick till byggläge.');
+            if (this.isSandbox) {
+                this.sandboxLive = false;
+                this.applySandboxDisasters({ silent: true });
+            }
         }
     }
 
@@ -1286,7 +1290,7 @@ export class StructonGame {
                     // Fasadmontage: stommen står stilla medan fasaderna monteras
                     this.physics.calculateStats();
                     this.updateCladding(dt);
-                } else if (physicsRunsInState(this.gameState, this.sandboxLive)) {
+                } else if (physicsRunsInState(this.gameState, this.sandboxLive, this.ui?.isInteracting)) {
                     this.physics.step(dt, this.environment);
                     this.environment.update(dt);
 
@@ -1744,7 +1748,7 @@ export class StructonGame {
         grid.appendChild(sandCard);
     }
 
-    applySandboxDisasters() {
+    applySandboxDisasters({ silent = false } = {}) {
         if (!this.isSandbox) {
             this.sandboxLive = false;
             return;
@@ -1759,10 +1763,6 @@ export class StructonGame {
         const landslide = checkSlide ? checkSlide.checked : false;
         const live = disastersAreLive({ wind, rain, earthquake: quake, landslide });
 
-        this.environment.setDisasterLevels({ wind, rain, earthquake: quake, landslide });
-        this.audio.updateWind(wind);
-        this.audio.updateEarthquake(quake);
-
         const windLabel = document.getElementById('val-wind');
         const rainLabel = document.getElementById('val-rain');
         const quakeLabel = document.getElementById('val-quake');
@@ -1770,14 +1770,20 @@ export class StructonGame {
         if (rainLabel) rainLabel.innerText = `${Math.round(rain * 100)}%`;
         if (quakeLabel) quakeLabel.innerText = `Mag ${quake.toFixed(1)}`;
 
+        if (!liveDisastersApplyIn(this.gameState)) return;
+
+        this.environment.setDisasterLevels({ wind, rain, earthquake: quake, landslide });
+        this.audio.updateWind(wind);
+        this.audio.updateEarthquake(quake);
+
         if (live && !this.sandboxLive) {
             this.physics.foundGroundContactNodes();
-            this.showToast('Lasterna är live. Stommen svajar medan du bygger.');
+            if (!silent) this.showToast('Lasterna är live. Stommen svajar medan du bygger.');
         }
         if (!live && this.sandboxLive) {
             this.physics.resetToBlueprint();
             if (this.physics.terrain) this.physics.terrain.resetRuntime();
-            this.showToast('Lasterna av. Stommen är tillbaka på ritningen.');
+            if (!silent) this.showToast('Lasterna av. Stommen är tillbaka på ritningen.');
         }
         this.sandboxLive = live;
         const testHud = document.getElementById('test-hud');

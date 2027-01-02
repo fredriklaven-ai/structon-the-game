@@ -16,9 +16,9 @@ export const CITY_PLOTS = {
     karrtomten: { x: -17, z: -43, zone: 'city', site: 'demolished', label: 'Rivningstomt', district: 'Södermalm' },
     tegelkanten: { x: -71, z: 69, zone: 'city', site: 'demolished', label: 'Rivningstomt', district: 'Kungsholmen' },
     citylaget: { x: 39, z: 83, zone: 'city', site: 'demolished', label: 'Rivningstomt', district: 'Norrmalm' },
-    solbacken: { x: 28, z: 158, zone: 'development', site: 'exploatering', label: 'Exploateringsområde', district: 'Norr om innerstaden' },
-    flygstraket: { x: -168, z: 70, zone: 'development', site: 'exploatering', label: 'Exploateringsområde', district: 'Väster om Kungsholmen' },
-    hamnlaget: { x: 150, z: 36, zone: 'development', site: 'exploatering', label: 'Exploateringsområde', district: 'Hamnen' }
+    solbacken: { x: 28, z: 158, zone: 'development', site: 'exploatering', label: 'Exploateringsområde', district: 'Norr om innerstaden', buildOffset: { x: -14, z: 0 } },
+    flygstraket: { x: -168, z: 70, zone: 'development', site: 'exploatering', label: 'Exploateringsområde', district: 'Väster om Kungsholmen', buildOffset: { x: 14, z: 0 } },
+    hamnlaget: { x: 150, z: 36, zone: 'development', site: 'exploatering', label: 'Exploateringsområde', district: 'Hamnen', buildOffset: { x: -14, z: 0 } }
 };
 
 function gridRoads(xs, zs) {
@@ -171,6 +171,14 @@ export function nearestLandmark(x, z, maxDistance = 16) {
         }
     }
     return best;
+}
+
+export function plotBuildingPoint(site) {
+    if (!site) return null;
+    return {
+        x: site.x + (site.buildOffset?.x || 0),
+        z: site.z + (site.buildOffset?.z || 0)
+    };
 }
 
 export function nearestPlot(x, z, maxDistance = PLOT_REACH) {

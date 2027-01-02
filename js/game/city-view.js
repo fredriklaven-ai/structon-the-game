@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotSite } from './city.js';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, RAIL_BRIDGE, ROADS, ROAD_HALF_WIDTH, cityGroundHeight, isLand, isWater, plotBuildingPoint, plotSite } from './city.js';
 import { playerBuildingSpec } from './development.js';
 
 const SIDEWALK = 2.35;
@@ -1063,20 +1063,23 @@ export class CityView {
     _fillCompletedPlot(group, id, site, completion) {
         const spec = playerBuildingSpec(completion, site);
         const seed = id.length * 17 + (completion.floors || 2) * 9;
+        const point = plotBuildingPoint(site);
+        const ox = point ? point.x - site.x : 0;
+        const oz = point ? point.z - site.z : 0;
         const building = this._makeBuilding(0, 0, spec.width, spec.depth, spec.floors, spec.kind, seed);
-        building.position.set(0, 0, 0);
+        building.position.set(ox, 0, oz);
         group.add(building);
-        this._addPlayerFrame(group, spec.bars);
+        this._addPlayerFrame(group, spec.bars, ox, oz);
         const plaque = new THREE.Mesh(
             new THREE.BoxGeometry(2.4, 0.7, 0.08),
             new THREE.MeshStandardMaterial({ color: '#2f6f8f', roughness: 0.5, metalness: 0.2 })
         );
-        plaque.position.set(0, 1.15, spec.depth / 2 + 0.4);
+        plaque.position.set(ox, 1.15, oz + spec.depth / 2 + 0.4);
         plaque.castShadow = true;
         group.add(plaque);
     }
 
-    _addPlayerFrame(group, bars) {
+    _addPlayerFrame(group, bars, ox = 0, oz = 0) {
         if (!bars?.length) return;
         const mat = new THREE.MeshStandardMaterial({ color: '#3b3f46', roughness: 0.48, metalness: 0.28 });
         const up = new THREE.Vector3(0, 0, 1);
@@ -1087,7 +1090,7 @@ export class CityView {
             const len = Math.hypot(dx, dy, dz);
             if (len < 0.18) continue;
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, len), mat);
-            mesh.position.set((bar.ax + bar.bx) / 2, (bar.ay + bar.by) / 2, (bar.az + bar.bz) / 2);
+            mesh.position.set((bar.ax + bar.bx) / 2 + ox, (bar.ay + bar.by) / 2, (bar.az + bar.bz) / 2 + oz);
             mesh.quaternion.setFromUnitVectors(up, new THREE.Vector3(dx, dy, dz).normalize());
             mesh.castShadow = true;
             group.add(mesh);

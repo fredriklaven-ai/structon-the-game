@@ -24,6 +24,7 @@ import {
     rentPerSecond,
     portfolioRentPerSecond,
     structureSnapshot,
+    structureGroundY,
     playerBuildingSpec,
     normalizeCompletedItem,
     isProjectStarted
@@ -288,4 +289,25 @@ test('stommen sparas och skalas till stadstomten', () => {
     const office = playerBuildingSpec({ useId: 'office', floors: 5, area: 200, structure: [] }, { site: 'exploatering' });
     assert.equal(office.kind, 'glass');
     assert.ok(office.width >= 3.2);
+});
+
+test('pålad stomme lyfts inte ovanför fasaden', () => {
+    const members = [
+        { materialKey: 'column_rc', nodeA: { x: 0, y: 4.9, z: 0 }, nodeB: { x: 0, y: 8.1, z: 0 } },
+        { materialKey: 'pile_driven', nodeA: { x: 0, y: 4.9, z: 0 }, nodeB: { x: 0, y: -3.1, z: 0 } }
+    ];
+    const snap = structureSnapshot(members);
+    assert.equal(structureGroundY(snap), 4.9);
+    const spec = playerBuildingSpec({
+        plotId: 'karrtomten',
+        useId: 'villa',
+        floors: 2,
+        area: 48,
+        structure: snap
+    }, { site: 'demolished' });
+    const column = spec.bars.find((bar) => bar.materialKey === 'column_rc');
+    const pile = spec.bars.find((bar) => bar.materialKey === 'pile_driven');
+    assert.ok(Math.min(column.ay, column.by) < 0.2);
+    assert.ok(Math.max(column.ay, column.by) > 2);
+    assert.ok(Math.min(pile.ay, pile.by) < -2);
 });

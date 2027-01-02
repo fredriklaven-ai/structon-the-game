@@ -146,3 +146,4 @@ body.st-in-scene .route-guide { visibility: hidden; }
     .st-root[data-mode="build"] .st-sub { top: var(--st-top, 80px); bottom: auto; }
     body.plot-map-open .st-notice { visibility: hidden; }
 }
+.st-actions { display: flex; gap: 8px; flex-wrap: wrap; }

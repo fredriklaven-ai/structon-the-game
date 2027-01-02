@@ -39,11 +39,30 @@ const BUILD_HINTS = {
     complete_project: 'Klara lastprovet. Invig projektet igen om du har avbrutit.'
 };
 
+/** Sant när förloppet väntar på att ett samtal ska bli klart. */
+export function waitingForTalk(engine) {
+    const now = engine.current;
+    const m = engine.mission;
+    if (!now || now.blocking || !m) return false;
+    const s = engine.state;
+    if (engine.blocking) return true;
+    if (s.step >= m.objectives.length) return [s.current, ...s.queue].some((e) => e && e.missionId === m.id && engine.hasFollower(e));
+    return !s.entered && !!engine.awaitBriefing && m.objectives[s.step].type === 'drive_to' && !!engine.briefing();
+}
+
 export function objectiveModel(engine, { driving = true, car = null, nav = null, testing = false } = {}) {
     const m = engine.mission;
     const o = engine.objective;
-    if (!m || !o) return null;
+    if (!m) return null;
     const number = [...engine.missions.keys()].indexOf(m.id) + 1;
+    if (!o && waitingForTalk(engine)) {
+        const now = engine.current;
+        return {
+            kicker: `Uppdrag ${number} · ${m.title}`, text: now.caller ? `Lyssna på ${now.caller.shortName}` : 'Lyssna klart',
+            hint: 'Enter ger nästa replik.', icon: null, progress: null, canRoute: false, talk: true
+        };
+    }
+    if (!o) return null;
     const model = { kicker: `Uppdrag ${number} · ${m.title}`, text: o.text, hint: '', icon: null, progress: null, canRoute: false };
     const route = routeGoal(engine);
     if (o.type === 'open_map') model.hint = 'Tryck M eller Karta.';
@@ -58,7 +77,9 @@ export function objectiveModel(engine, { driving = true, car = null, nav = null,
             model.hint = prefix + (o.type === 'drive_to' ? 'Sakta in och stanna.' : `Tryck E för att öppna ${route.name}.`);
         } else if (nav && !nav.arrived && nav.maneuver) {
             model.icon = nav.maneuver.kind;
-            model.hint = `${prefix}${nav.maneuver.text} · ${formatDistance(nav.remaining)}`;
+            const left = formatDistance(nav.remaining);
+            const same = nav.maneuver.text.endsWith(` ${left}`);
+            model.hint = `${prefix}${nav.maneuver.text}${same ? '' : ` · ${left} kvar`}`;
         } else {
             model.hint = prefix + route.name;
             model.canRoute = true;
@@ -77,6 +98,7 @@ export function objectiveMarkup(model) {
     return `${icon}<div class="st-goal-text"><span class="st-kicker">${esc(model.kicker)}</span><strong>${esc(model.text)}</strong>`
         + (model.hint ? `<span class="st-hint">${esc(model.hint)}</span>` : '')
         + (model.progress !== null ? `<span class="st-bar"><i style="width:${model.progress * 100}%"></i></span>` : '')
+        + (model.talk ? '<span class="st-actions"><button type="button" class="st-link" data-story="next">Nästa</button><button type="button" class="st-link" data-story="skip">Hoppa över</button></span>' : '')
         + (model.canRoute ? '<button type="button" class="st-link" data-story="route">Visa väg</button>' : '')
         + '</div>';
 }

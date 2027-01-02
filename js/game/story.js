@@ -5,7 +5,7 @@
 
 import { createEventBus } from './events.js';
 import { connectMissions, loadMissions, worldFromGame } from './mission-bridge.js';
-import { noticeMarkup, objectiveMarkup, objectiveModel, phoneMarkup, rewardNotice, routeGoal, sceneMarkup, subtitleMarkup } from './mission-hud.js';
+import { noticeMarkup, objectiveMarkup, objectiveModel, phoneMarkup, rewardNotice, routeGoal, sceneMarkup, subtitleMarkup, waitingForTalk } from './mission-hud.js';
 import { hasArrived, startNavigation } from './navigation.js';
 
 const SIZE_KEY = 'structon_large_text';
@@ -63,7 +63,7 @@ export class Story {
             this.notices.push({ kicker: `Uppdrag ${n}`, title: e.title, missionId: e.missionId });
         });
         events.on('story_finished', () => this.notices.push({ kicker: 'Akt I', title: 'Akt I är klar', text: 'Kör fritt. Fortsättningen kommer senare.' }));
-        this.link = connectMissions(data, this.game.company, this.game.events, { events, world: () => this.world() });
+        this.link = connectMissions(data, this.game.company, this.game.events, { events, world: () => this.world(), awaitBriefing: true });
         this.engine = this.link.engine;
         if (this.wanted) this.begin();
     }
@@ -121,7 +121,7 @@ export class Story {
         const car = this.game.company.car;
         if (car) car.speed = 0;
         this.engine.update(0, this.world());
-        if (!this.engine.blocking) return false;
+        if (!this.engine.blocking && !waitingForTalk(this.engine)) return false;
         this.skipToScene();
         this.deferred = { plotId, open };
         this.game.clearDriveKeys();
@@ -130,7 +130,11 @@ export class Story {
     }
 
     skipToScene() {
-        for (let i = 0; i < 20 && this.engine.current && !this.engine.current.blocking; i++) this.engine.skip();
+        for (let i = 0; i < 20 && this.engine.current && !this.engine.current.blocking; i++) {
+            // Samtal som manus vill ha spelade klart får vara kvar.
+            if (this.engine.mustFinish(this.engine.sceneOf(this.engine.state.current))) break;
+            this.engine.skip();
+        }
     }
 
     tick(dt) {
@@ -142,7 +146,7 @@ export class Story {
         if (!this.inMenu && !this.phoneOpen && !document.hidden) this.engine.update(dt, this.world());
         this.syncRoute();
         this.syncHold();
-        if (this.deferred && !this.engine.blocking) {
+        if (this.deferred && !this.engine.blocking && !waitingForTalk(this.engine)) {
             const { plotId, open } = this.deferred;
             this.deferred = null;
             if (this.game.gameState === 'drive' && this.game.nearbyPlotId === plotId) open();
@@ -327,7 +331,7 @@ export class Story {
         const g = this.game;
         if (g.plotCard.isOpen || e.target?.tagName === 'SELECT' && key === 'Tab') return;
         if ((key === 'n' || key === 'N') && this.engine.current && !this.inMenu) { take(); this.act('next'); return; }
-        if (key === 'Enter' && this.holdsCar && g.gameState === 'drive') { take(); if (!e.repeat) this.act('next'); return; }
+        if (key === 'Enter' && (this.holdsCar || waitingForTalk(this.engine)) && g.gameState === 'drive' && !e.target?.closest?.('#story-goal button')) { take(); if (!e.repeat) this.act('next'); return; }
         if ((key === 'Tab' || key === 't' || key === 'T') && g.gameState === 'drive' && !shown('market-modal') && !e.shiftKey) {
             take();
             this.togglePhone(true);

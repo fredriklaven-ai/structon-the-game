@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createCar } from './city.js';
 import { createCompany } from './development.js';
 import { MissionEngine } from './mission-engine.js';
-import { choiceLog, objectiveMarkup, objectiveModel, phoneMarkup, rewardNotice, routeGoal, sceneMarkup, subtitleMarkup } from './mission-hud.js';
+import { choiceLog, objectiveMarkup, objectiveModel, phoneMarkup, rewardNotice, routeGoal, sceneMarkup, subtitleMarkup, waitingForTalk } from './mission-hud.js';
 import { findRoute, hasArrived, startNavigation, updateNavigation } from './navigation.js';
 
 const DATA = JSON.parse(readFileSync(new URL('../../data/missions.json', import.meta.url), 'utf8'));
@@ -82,6 +82,14 @@ test('ett pågående bygge någon annanstans går först', () => {
     assert.match(objectiveModel(e, { driving: false }).text, /Solbacken/);
 });
 
+test('avståndet upprepas inte i målrutan', () => {
+    const e = engineAt();
+    const car = createCar();
+    const hint = (text) => objectiveModel(e, { car, nav: { remaining: 100, maneuver: { kind: 'straight', text } } }).hint;
+    assert.equal(hint('Rakt fram 100\u00a0m'), 'Rakt fram 100\u00a0m');
+    assert.equal(hint('Sväng höger om 20 m'), 'Sväng höger om 20 m · 100\u00a0m kvar');
+});
+
 test('scen, undertext och telefon', () => {
     const e = engineAt();
     assert.match(subtitleMarkup(e.current), /Samtal · Birger Strand/);
@@ -99,4 +107,35 @@ test('scen, undertext och telefon', () => {
     assert.match(phone, /&lt;b&gt;hej/);
     assert.match(phone, /Jag lyssnar/);
     assert.match(rewardNotice({ label: 'Kredit', amount: 600000, kind: 'credit' }).title, /600/);
+});
+
+test('målet visas när samtalet har sagt vart bilen ska', () => {
+    const company = createCompany();
+    company.car = createCar();
+    const e = new MissionEngine(DATA, company, { awaitBriefing: true });
+    e.start();
+    assert.equal(e.objective, null);
+    assert.equal(routeGoal(e), null);
+    assert.ok(waitingForTalk(e));
+    assert.match(objectiveMarkup(objectiveModel(e)), /Lyssna på Birger.*data-story="skip"/);
+    for (let i = 0; i < 4; i++) e.advance();
+    assert.equal(e.objective.id, 'pickup');
+    assert.ok(!waitingForTalk(e));
+    e.update(0, { car: { x: -3, z: 44, speed: 0 } });
+    assert.ok(waitingForTalk(e));
+    e.advance();
+    assert.equal(e.current.id, 'm01_pickup');
+});
+
+test('står bilen redan vid målet spelas samtalet klart först', () => {
+    const company = createCompany();
+    company.car = { x: -17, z: -43, heading: 0, speed: 0 };
+    company.story = { started: true, completed: ['m01', 'm02', 'm03'] };
+    const e = new MissionEngine(DATA, company, { awaitBriefing: true });
+    e.start();
+    e.advance(); e.advance();
+    assert.equal(e.current.id, 'm04_call');
+    assert.ok(waitingForTalk(e));
+    e.advance();
+    assert.equal(e.current.id, 'm04_arrive');
 });

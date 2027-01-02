@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PhysicsEngine } from '../engine/physics.js';
 import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
 import { PLOTS, USES } from './development.js';
+import { LEVELS, SANDBOX_LEVEL } from './levels.js';
 import { buildGuide } from './build-guide.js';
 import {
     assessLoad,
@@ -64,6 +65,40 @@ test('Tegelkanten-villa med bjälklag och strävor klarar lastprovet och blir re
     });
     assert.equal(guide.id, 'ready');
     assert.equal(guide.ready, true);
+});
+
+test('sandlådans obegränsade lastprov fryser inte vägledningen', () => {
+    const started = Date.now();
+    const load = assessLoad([], SANDBOX_LEVEL.testScenario, SANDBOX_LEVEL.ground);
+    assert.equal(load.skipped, true);
+    assert.equal(load.unbounded, true);
+    assert.ok(Date.now() - started < 500);
+});
+
+test('kampanjens lastprov följer nivåns tillåtna spänning', () => {
+    const plot = PLOTS.find((item) => item.id === 'tegelkanten');
+    const design = defaultDesign(plot, USES.villa);
+    const physics = buildPlot(plot, USES.villa, design);
+    const scenario = LEVELS[0].testScenario;
+    const measured = assessLoad(physics.members, scenario, plot.ground, 1);
+    assert.ok(measured.stress > 0, `spänning=${measured.stress}`);
+    const tight = assessLoad(physics.members, scenario, plot.ground, measured.stress / 2);
+    const loose = assessLoad(physics.members, scenario, plot.ground, Math.min(1, measured.stress + 0.05));
+    assert.equal(tight.ok, false);
+    assert.equal(loose.ok, true);
+
+    const guide = buildGuide({
+        members: physics.members,
+        buildingHeight: 6.4,
+        targetHeight: 6.4,
+        minFloors: 2,
+        surfaceY: (x) => physics.terrain.surfaceY(x),
+        testScenario: scenario,
+        ground: plot.ground,
+        maxStressAllowed: measured.stress / 2
+    });
+    assert.equal(guide.ready, false);
+    assert.equal(guide.id, 'load');
 });
 
 test('Kärrtomten-villa med pålar klarar skredlasten', () => {

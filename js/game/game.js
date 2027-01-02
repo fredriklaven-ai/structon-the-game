@@ -1347,12 +1347,16 @@ export class StructonGame {
             minFloors: use?.minFloors || this.currentLevel?.minFloors || 0,
             testScenario: plot?.testScenario || this.currentLevel?.testScenario || null,
             ground: plot?.ground || this.currentLevel?.ground || null,
+            maxStressAllowed: this.developmentMode
+                ? 0.9
+                : (this.currentLevel?.starThresholds?.maxStressAllowed ?? 0.95),
             design: this.company.active?.design || null,
             designed: !!this.company.active?.designed
         });
         this.renderProjektering();
 
-        const signature = `${guide.id}|${guide.next}|${guide.recommendTool}|${guide.recommendMaterial}`;
+        const howText = guide.how.join('\n');
+        const signature = `${guide.id}|${guide.next}|${guide.recommendTool}|${guide.recommendMaterial}|${howText}`;
         if (panel.dataset.signature !== signature) {
             panel.dataset.signature = signature;
             const stepEl = document.getElementById('build-guide-step');
@@ -1362,7 +1366,8 @@ export class StructonGame {
             if (stepEl) stepEl.innerText = `Steg ${guide.step} av ${guide.total}`;
             if (titleEl) titleEl.innerText = guide.title;
             if (nextEl) nextEl.innerText = guide.next;
-            if (howEl && howEl.childElementCount !== guide.how.length) {
+            if (howEl && howEl.dataset.how !== howText) {
+                howEl.dataset.how = howText;
                 howEl.innerHTML = guide.how.map((line) => `<li>${line}</li>`).join('');
             }
             panel.classList.toggle('ready', guide.ready);
@@ -1481,6 +1486,7 @@ export class StructonGame {
         this.ui?.saveState();
         this.focusDesignedHouse();
         this.updateMaterialPalette();
+        this.syncConstructionDays();
         this.saveCompany();
         this.updateHUD();
         if (!silent) this.showToast('Projekteringsgruppen har rest huset efter dina komponentval.');

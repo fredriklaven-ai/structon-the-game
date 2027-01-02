@@ -237,17 +237,100 @@ export class PhysicsEngine {
         const a = member.nodeA;
         const b = member.nodeB;
         if (!a || !b) return;
-        const tip = a.isBedrockPinned && !b.isBedrockPinned ? a : (b.isBedrockPinned && !a.isBedrockPinned ? b : null);
-        const head = tip === a ? b : tip === b ? a : null;
-        if (!tip || !head) return;
+        const lower = (a.y ?? 0) <= (b.y ?? 0) ? a : b;
+        const upper = lower === a ? b : a;
+        const tip = lower.isBedrockPinned ? lower : (upper.isBedrockPinned ? upper : null);
+        const head = tip === lower ? upper : tip === upper ? lower : null;
+        if (!tip || !head || head === tip) return;
         const terrain = this.terrain;
         const surf = terrain ? terrain.surfaceY(head.x) : 0;
         if (head.y > surf + 0.45) return;
+        if (!head.pileHeadHeld) {
+            const alreadyHeld = head.fixed && head.isBedrockPinned && !head.pileTipBearing;
+            head.pileHeadPrev = alreadyHeld ? this._naturalAnchorage(head) : this._captureAnchorage(head);
+            head.pileHeadHeld = true;
+        }
         head.fixed = true;
         head.initialFixed = true;
         head.isBedrockPinned = true;
         head.initialBedrockPinned = true;
         head.isGroundAnchor = true;
+    }
+
+    _captureAnchorage(node) {
+        return {
+            fixed: !!node.fixed,
+            initialFixed: !!node.initialFixed,
+            isBedrockPinned: !!node.isBedrockPinned,
+            initialBedrockPinned: !!node.initialBedrockPinned,
+            isGroundAnchor: !!node.isGroundAnchor
+        };
+    }
+
+    _naturalAnchorage(node) {
+        const terrain = this.terrain;
+        if (!terrain) {
+            const onGround = (node.y ?? 0) <= 0.15;
+            return {
+                fixed: onGround,
+                initialFixed: onGround,
+                isBedrockPinned: false,
+                initialBedrockPinned: false,
+                isGroundAnchor: onGround
+            };
+        }
+        const cls = terrain.classify(node.x, node.y);
+        const surf = terrain.surfaceY(node.x);
+        if (cls === 'rock' || terrain.isSolidRockForPin(node.x, node.y)) {
+            return {
+                fixed: true,
+                initialFixed: true,
+                isBedrockPinned: true,
+                initialBedrockPinned: true,
+                isGroundAnchor: true
+            };
+        }
+        const atSurface = node.y <= surf + 0.35;
+        if (cls === 'soil' || atSurface) {
+            const soil = terrain.soilAt(node.x, Math.min(node.y, surf - 0.05));
+            const firm = atSurface && !soil?.requiresPiling;
+            return {
+                fixed: firm,
+                initialFixed: firm,
+                isBedrockPinned: false,
+                initialBedrockPinned: false,
+                isGroundAnchor: true
+            };
+        }
+        return {
+            fixed: false,
+            initialFixed: false,
+            isBedrockPinned: false,
+            initialBedrockPinned: false,
+            isGroundAnchor: false
+        };
+    }
+
+    _pileStillHolds(head) {
+        for (const member of this.members) {
+            if (!member || member.isBroken || !member.material?.isPile || member.material?.isFrictionPile) continue;
+            if (member.nodeA !== head && member.nodeB !== head) continue;
+            const other = member.nodeA === head ? member.nodeB : member.nodeA;
+            if (other?.isBedrockPinned) return true;
+        }
+        return false;
+    }
+
+    _releasePileHead(head) {
+        if (!head?.pileHeadHeld || this._pileStillHolds(head)) return;
+        const prev = head.pileHeadPrev || this._naturalAnchorage(head);
+        head.fixed = !!prev.fixed;
+        head.initialFixed = !!prev.initialFixed;
+        head.isBedrockPinned = !!prev.isBedrockPinned;
+        head.initialBedrockPinned = !!prev.initialBedrockPinned;
+        head.isGroundAnchor = !!prev.isGroundAnchor;
+        head.pileHeadHeld = false;
+        head.pileHeadPrev = null;
     }
 
     _tryPinPileToBedrock(node) {
@@ -360,6 +443,11 @@ export class PhysicsEngine {
             // Rensa från noder
             member.nodeA.connectedMembers = member.nodeA.connectedMembers.filter(m => m !== member);
             member.nodeB.connectedMembers = member.nodeB.connectedMembers.filter(m => m !== member);
+
+            if (member.material?.isPile && !member.material?.isFrictionPile) {
+                this._releasePileHead(member.nodeA);
+                this._releasePileHead(member.nodeB);
+            }
 
             // Rensa ensamma fria noder som inte är grundförankrade
             this.cleanOrphanNodes();

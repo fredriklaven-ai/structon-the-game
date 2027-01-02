@@ -124,4 +124,11 @@ test('påle till berg håller grundnoden vid skred', () => {
     assert.equal(tip.isBedrockPinned, true);
     assert.equal(head.isBedrockPinned, true);
     assert.equal(head.fixed, true);
+
+    physics.removeMember(physics.members[0]);
+    assert.equal(head.fixed, false);
+    assert.equal(head.initialFixed, false);
+    assert.equal(head.isBedrockPinned, false);
+    assert.equal(head.initialBedrockPinned, false);
+    assert.equal(head.pileHeadHeld, false);
 });

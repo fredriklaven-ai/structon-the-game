@@ -241,7 +241,7 @@ export function buildGuide(input = {}) {
                 recommendMaterial: input.strutMaterial || 'strut_wood'
             };
         } else {
-            const load = input.dragging ? { ok: false, skipped: true } : assessLoad(members, input.testScenario, input.ground);
+            const load = input.dragging ? { ok: false, skipped: true } : assessLoad(members, input.testScenario, input.ground, input.maxStressAllowed);
             if (input.testScenario && !load.ok) {
                 guide = {
                     step: 6,
@@ -368,7 +368,7 @@ function projectGuide(input, frame) {
             recommendMaterial: null
         };
     }
-    const load = input.dragging ? { ok: false, skipped: true } : assessLoad(input.members, input.testScenario || plot?.testScenario, input.ground || plot?.ground);
+    const load = input.dragging ? { ok: false, skipped: true } : assessLoad(input.members, input.testScenario || plot?.testScenario, input.ground || plot?.ground, input.maxStressAllowed ?? 0.9);
     if (!load.ok) {
         return {
             step: 4,

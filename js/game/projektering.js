@@ -179,7 +179,9 @@ export function erectDesignedFrame(physics, design, plot, use) {
     return { ok: true, floors, height: floors * FLOOR_HEIGHT };
 }
 
-function memberSignature(members, scenario, ground) {
+const GUIDE_LOAD_LIMIT = 20;
+
+function memberSignature(members, scenario, ground, maxStressAllowed) {
     const parts = (members || []).filter((member) => member && !member.isBroken && member.nodeA && member.nodeB).map((member) => {
         const a = member.nodeA;
         const b = member.nodeB;
@@ -191,12 +193,17 @@ function memberSignature(members, scenario, ground) {
         const bz = b.initialZ ?? b.z ?? 0;
         return `${member.materialKey || ''}:${ax},${ay},${az}:${bx},${by},${bz}`;
     }).sort();
-    return `${scenario?.name || ''}|${scenario?.wind || 0}|${scenario?.earthquake || 0}|${scenario?.landslide ? 1 : 0}|${ground?.seed || 0}|${parts.join(';')}`;
+    return `${scenario?.name || ''}|${scenario?.wind || 0}|${scenario?.earthquake || 0}|${scenario?.landslide ? 1 : 0}|${scenario?.duration || 0}|${maxStressAllowed}|${ground?.seed || 0}|${parts.join(';')}`;
 }
 
-export function assessLoad(members, scenario, ground) {
+export function assessLoad(members, scenario, ground, maxStressAllowed = 0.9) {
     if (!scenario) return { ok: true, broken: 0, stress: 0, skipped: true };
-    const key = memberSignature(members, scenario, ground);
+    const requested = Number(scenario.duration) || 8;
+    if (requested > GUIDE_LOAD_LIMIT) {
+        return { ok: true, broken: 0, stress: 0, skipped: true, unbounded: true };
+    }
+    const stressLimit = Number(maxStressAllowed) || 0.9;
+    const key = memberSignature(members, scenario, ground, stressLimit);
     if (loadCache.has(key)) return loadCache.get(key);
 
     const physics = new PhysicsEngine();
@@ -234,13 +241,13 @@ export function assessLoad(members, scenario, ground) {
         earthquake: scenario.earthquake || 0,
         landslide: !!scenario.landslide
     });
-    const duration = scenario.duration || 8;
+    const duration = Math.min(requested, GUIDE_LOAD_LIMIT);
     for (let t = 0; t < duration; t += 0.05) {
         physics.step(0.05, env);
         env.update(0.05);
     }
     const result = {
-        ok: (physics.stats.brokenMembersCount || 0) === 0 && (physics.stats.maxStressRatio || 0) <= 0.9,
+        ok: (physics.stats.brokenMembersCount || 0) === 0 && (physics.stats.maxStressRatio || 0) <= stressLimit,
         broken: physics.stats.brokenMembersCount || 0,
         stress: physics.stats.maxStressRatio || 0,
         height: physics.stats.buildingHeight || 0

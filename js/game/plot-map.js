@@ -139,7 +139,7 @@ function drawRoute(ctx, nav, width, height, bounds) {
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    const site = CITY_PLOTS[nav.plotId];
+    const site = nav.place || CITY_PLOTS[nav.plotId];
     if (site) {
         const goal = projectToMap(site.x, site.z, width, height, bounds);
         ctx.beginPath();
@@ -235,5 +235,9 @@ export function drawPlotMap(canvas, company, nav = null) {
         const p = projectToMap(entry.x, entry.z, width, height, bounds);
         const shift = LABEL_SHIFT[entry.id] || { dx: 8, dy: -8 };
         drawLabel(ctx, entry.name, p.x + shift.dx, p.y + shift.dy, width, height);
+    }
+    if (nav?.place?.name) {
+        const p = projectToMap(nav.place.x, nav.place.z, width, height, bounds);
+        drawLabel(ctx, nav.place.name, p.x + 13, p.y + 4, width, height);
     }
 }

@@ -37,6 +37,7 @@ import { formatDistance, hasArrived, maneuverIcon, startNavigation, updateNaviga
 import { RouteView } from './route-view.js';
 import {
     PLOTS,
+    createCompany,
     chooseUse,
     resumePlot,
     orderMaterial,
@@ -63,6 +64,7 @@ import { gameEvents } from './events.js';
 import { PlotCard } from './plot-card.js';
 import { rentRuns, scaledFrameCost, toPerMonth } from './economy.js';
 import { estimateProject } from './estimate.js';
+import { Story } from './story.js';
 import { interimGuide, interimResult, startInterimTest, stepInterimTest } from './interim-bracing.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
@@ -136,6 +138,8 @@ export class StructonGame {
             onBought: (result) => this.afterPlotOpened(result, false),
             onClose: () => this.closePlotCard()
         });
+
+        this.story = new Story(this);
 
         this.initCallbacks();
         this.bindDOMButtons();
@@ -221,6 +225,19 @@ export class StructonGame {
         }
         modal.style.display = 'flex';
         const startBtn = document.getElementById('start-game-btn');
+        if (startBtn && this.company.story?.started) {
+            startBtn.innerText = 'Fortsätt';
+            const again = document.createElement('button');
+            again.className = 'btn btn-secondary';
+            again.id = 'restart-game-btn';
+            again.innerText = 'Börja om';
+            again.onclick = () => {
+                if (!confirm('Börja om från början? Dina hus och framsteg i berättelsen raderas.')) return;
+                writeCompany(createCompany());
+                window.location.reload();
+            };
+            startBtn.after(again);
+        }
         if (startBtn) {
             startBtn.onclick = () => {
                 modal.style.display = 'none';
@@ -505,7 +522,8 @@ export class StructonGame {
         this.updateNavigation();
         this.updateDriveHud();
         this.saveCompany();
-        this.showToast('Kör mot tomten som står i rutan. WASD eller pilarna styr bilen.');
+        this.story?.begin();
+        if (this.story?.failed || this.story?.engine?.state.finished) this.showToast('Kör mot tomten som står i rutan. WASD eller pilarna styr bilen.');
     }
 
     setDriveChrome(driving) {
@@ -564,6 +582,10 @@ export class StructonGame {
         if (!this.navigation) return;
         this.navigation = updateNavigation(this.navigation, this.company.car);
         if (!this.navigation.arrived) return;
+        if (this.navigation.story || this.navigation.place) {
+            this.navigation = null;
+            return;
+        }
         const plot = plotById(this.navigation.plotId);
         this.navigation = null;
         this.nearbyPlotId = plot.id;
@@ -591,7 +613,7 @@ export class StructonGame {
         const step = document.getElementById('route-guide-step');
         if (step && step.textContent !== nav.maneuver.text) step.textContent = nav.maneuver.text;
         const goal = document.getElementById('route-guide-goal');
-        const goalText = `${plotById(nav.plotId)?.name || nav.plotId} · ${formatDistance(nav.remaining)} kvar`;
+        const goalText = `${nav.place?.name || plotById(nav.plotId)?.name || nav.plotId} · ${formatDistance(nav.remaining)} kvar`;
         if (goal && goal.textContent !== goalText) goal.textContent = goalText;
     }
 
@@ -655,7 +677,7 @@ export class StructonGame {
     }
 
     updateDrive(dt) {
-        if (this.gameState !== 'drive' || this.isPaused) return;
+        if (this.gameState !== 'drive' || this.isPaused || this.story?.holdsCar) return;
         this.company.car = stepCar(this.company.car || createCar(), driveInputFromKeys(this.driveKeys), dt);
         const near = nearestPlot(this.company.car.x, this.company.car.z);
         this.nearbyPlotId = near?.id || null;
@@ -665,7 +687,7 @@ export class StructonGame {
     }
 
     tickRent(dt) {
-        if (!rentRuns({ gameState: this.gameState, developmentMode: this.developmentMode, paused: this.isPaused, hidden: document.hidden })) return;
+        if (!rentRuns({ gameState: this.gameState, developmentMode: this.developmentMode, paused: this.isPaused || !!this.story?.holds, hidden: document.hidden })) return;
         collectRent(this.company, dt);
         this.rentSaveTimer += dt;
         if (this.rentSaveTimer >= 4) {
@@ -743,6 +765,7 @@ export class StructonGame {
             this.showToast('Kör närmare en tomt.');
             return;
         }
+        if (this.story?.deferOpen(this.nearbyPlotId, () => this.openNearbyPlot())) return;
         if (this.completedPlot(this.nearbyPlotId)) {
             this.showToast('Huset står redan på tomten.');
             return;
@@ -1352,6 +1375,7 @@ export class StructonGame {
         }
         this.developmentMode = true;
         this.gameState = 'report';
+        if (this.story) this.story.wanted = true;
         this.clearDriveKeys();
         modal.innerHTML = reportMarkup(settlement, plotById(settlement.plotId), useById(settlement.useId), this.company.cash);
         modal.style.display = 'flex';
@@ -1453,10 +1477,12 @@ export class StructonGame {
 
     startLoop() {
         const loop = (timestamp) => {
-            const dt = Math.min(0.05, (timestamp - this.lastFrameTime) / 1000);
+            const elapsed = Math.max(0, (timestamp - this.lastFrameTime) / 1000);
+            const dt = Math.min(0.05, elapsed);
             this.lastFrameTime = timestamp;
+            this.story?.tick(Math.min(0.25, elapsed));
 
-            if (!this.isPaused) {
+            if (!this.isPaused && !this.story?.holds) {
                 if (this.gameState !== 'drive' && this.currentLevel?.development) this.tickRent(dt);
                 if (this.gameState === 'drive') {
                     this.updateDrive(dt);

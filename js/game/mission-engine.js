@@ -89,7 +89,8 @@ export class MissionEngine {
      * @param options.events buss för motorns egna händelser (story_*)
      * @param options.locate uppslag av platser, för andra kartor
      */
-    constructor(data, company, { events = createEventBus(), locate = resolveLocation, optionalEvents = true } = {}) {
+    constructor(data, company, { events = createEventBus(), locate = resolveLocation, optionalEvents = true, awaitBriefing = false } = {}) {
+        this.awaitBriefing = awaitBriefing;
         this.data = data;
         this.company = company;
         this.events = events;
@@ -470,6 +471,7 @@ export class MissionEngine {
         }
         const o = m.objectives[s.step];
         if (!s.entered) {
+            if (this.awaitBriefing && o.type === 'drive_to' && this.briefing(o)) return false;
             s.entered = true;
             if (o.type === 'collect_rent') s.rentBase = this.totalRent();
             this.fire('objective_start', { objectiveId: o.id, plotId: o.plotId });
@@ -485,6 +487,26 @@ export class MissionEngine {
         this.fire('objective_complete', { objectiveId: o.id, plotId: o.plotId, useId });
         this.changed();
         return true;
+    }
+
+    /** Samtal som ska spelas klart före nästa scen. */
+    mustFinish(scene) {
+        if (!scene || this.isBlocking(scene)) return false;
+        return scene.onArrival === 'finish' || (!scene.onArrival && scene.trigger?.event === 'mission_start' && ['phone', 'car'].includes(scene.channel));
+    }
+
+    /** Samtalet där spelaren får veta vart bilen ska. Målet visas på sista raden. */
+    briefing(o = this.mission?.objectives[this.state.step]) {
+        const s = this.state;
+        const entry = [s.current, ...s.queue].find((e) => e && e.missionId === s.missionId && this.mustFinish(this.sceneOf(e)));
+        if (!entry || !o) return null;
+        const scene = this.sceneOf(entry);
+        if (entry === s.current && entry.index >= this.script(entry).length - 1) {
+            const at = this.location(o.locationId);
+            const car = this.world?.car || this.company.car;
+            if (!at || !car || Math.hypot(car.x - at.x, car.z - at.z) > at.radius) return null;
+        }
+        return scene;
     }
 
     begin(m) {

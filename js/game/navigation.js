@@ -176,8 +176,13 @@ function measure(points) {
  * Kortaste väg längs gatorna från bilen till en punkt på gatan vid tomten.
  * Start och mål läggs in mitt på sin gatusträcka, så rutten vänder inte i onödan.
  */
+/** Målet är ett tomt-id eller en valfri plats { id, name, x, z, radius }. */
+const isPlace = (goal) => !!goal && typeof goal === 'object';
+const goalSite = (goal) => (isPlace(goal) ? goal : plotSite(goal));
+const goalReach = (goal) => (isPlace(goal) ? (goal.radius || 10) : PLOT_REACH);
+
 export function findRoute(from, plotId) {
-    const site = plotSite(plotId);
+    const site = goalSite(plotId);
     if (!site || !from) return null;
     const { nodes } = NETWORK;
     const goals = approaches(site);
@@ -251,7 +256,7 @@ export function findRoute(from, plotId) {
     // Sträckan fram till där bilen når tomten.
     let arrival = length;
     for (let s = length; s >= 0; s -= 0.5) {
-        if (dist(pointAlong({ points, cumulative }, s), site) > PLOT_REACH) break;
+        if (dist(pointAlong({ points, cumulative }, s), site) > goalReach(plotId)) break;
         arrival = s;
     }
 
@@ -269,7 +274,7 @@ export function findRoute(from, plotId) {
         const delta = angleDelta(bearing(points[points.length - 2], end), bearing(end, site));
         if (Math.abs(delta) >= TURN_ANGLE) goalSide = delta > 0 ? 'right' : 'left';
     }
-    return { plotId, points, cumulative, length, arrival, turns, goalSide };
+    return { plotId: isPlace(plotId) ? null : plotId, points, cumulative, length, arrival, turns, goalSide };
 }
 
 function segmentIndex(route, s) {
@@ -364,10 +369,12 @@ function plan(plotId, car) {
     const route = findRoute(car, plotId);
     if (!route) return null;
     routeVersion += 1;
-    return { plotId, route, version: routeVersion, along: 0, best: 0, rerouted: false, arrived: false, remaining: route.arrival, maneuver: null };
+    const place = isPlace(plotId) ? plotId : null;
+    return { plotId: place ? null : plotId, place, route, version: routeVersion, along: 0, best: 0, rerouted: false, arrived: false, remaining: route.arrival, maneuver: null };
 }
 
 export function hasArrived(car, plotId) {
+    if (isPlace(plotId)) return !!car && dist(car, plotId) <= goalReach(plotId);
     return !!car && nearestPlot(car.x, car.z)?.id === plotId;
 }
 
@@ -381,7 +388,8 @@ export function startNavigation(car, plotId) {
 /** Följer bilen längs rutten och räknar om vägen när föraren kör fel. */
 export function updateNavigation(nav, car) {
     if (!nav || !car) return nav;
-    if (hasArrived(car, nav.plotId)) {
+    const goal = nav.place || nav.plotId;
+    if (hasArrived(car, goal)) {
         return { ...nav, arrived: true, rerouted: false, remaining: 0, maneuver: { kind: 'arrive', distance: 0, text: 'Du är framme' } };
     }
     let current = nav;
@@ -392,9 +400,9 @@ export function updateNavigation(nav, car) {
     const offRoute = spot.offset > limit && onRoad(car.x, car.z);
     const backtracked = nav.best - spot.along > 14;
     if (offRoute || backtracked) {
-        const fresh = plan(nav.plotId, car);
+        const fresh = plan(goal, car);
         if (fresh) {
-            current = fresh;
+            current = nav.story ? { ...fresh, story: true } : fresh;
             spot = locateOnRoute(fresh.route, car.x, car.z, 0);
         }
     }

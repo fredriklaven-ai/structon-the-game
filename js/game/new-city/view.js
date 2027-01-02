@@ -11,6 +11,8 @@ import { controlsHost } from '../city-render/legacy.js';
 import { center, places } from './map.js';
 import { Measurement } from './measure.js';
 import { buildPlot, createWorld } from './world.js';
+import { bindDriveKeys, createImpactSound } from './controls.js';
+import { driveEnv } from './vehicle.js';
 
 function label(text) {
     const canvas = document.createElement('canvas');
@@ -50,6 +52,10 @@ export class NewCityView {
         const css = document.createElement('style');
         css.textContent = '#game-canvas.city-mirrored{transform:none}';
         document.head.appendChild(css);
+        this.impacts = createImpactSound();
+        bindDriveKeys({
+            r: () => { driveEnv.reset = true; }
+        });
     }
 
     resize(width, height) {
@@ -103,6 +109,8 @@ export class NewCityView {
         this.resize(width, height);
         this.syncPlots(completed);
         const dt = this.gfx.tick();
+        driveEnv.wet = this.gfx.atmosphere.mood.rain || 0;
+        this.impacts(this.gfx.time);
         const m = this.measure;
         const state = m ? m.pose(dt) : carState;
         this.syncCar(state, dt);

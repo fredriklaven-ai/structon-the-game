@@ -10,6 +10,7 @@
  */
 
 import { NEW_CITY, canDriveNew, createNewCar, installNewCity } from './new-city/adapter.js';
+import { stepVehicle } from './new-city/vehicle.js';
 import { groundAt as newGroundAt } from './new-city/map.js';
 
 export const ROAD_HALF_WIDTH = 5.2;
@@ -254,11 +255,7 @@ export function createCar(saved) {
 }
 
 export function stepCar(car, input, dt) {
-    if (NEW_CITY) return { ...stepLegacyCar(car, input, dt), map: 'ny' };
-    return stepLegacyCar(car, input, dt);
-}
-
-function stepLegacyCar(car, input, dt) {
+    if (NEW_CITY) return stepVehicle(car, input, dt);
     const throttle = input?.throttle || 0;
     const steer = input?.steer || 0;
     const brake = !!input?.brake;

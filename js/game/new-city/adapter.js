@@ -3,7 +3,9 @@
  * Vägvisning, tomtkarta, 2D-vy och uppdrag läser city.js och följer med.
  */
 
-import { LAND, MAP_ID, ROADS, START, center, drivable, places } from './map.js';
+import { LAND, MAP_ID, ROADS, START, center, drivable, groundAt, inside, onRailway, places } from './map.js';
+import { cityCollider, contact } from './collision.js';
+import { CAR, createVehicle } from './vehicle.js';
 
 export function wantsNewCity(search = globalThis.location?.search || '') {
     return new URLSearchParams(search).get('stad') === MAP_ID;
@@ -27,19 +29,25 @@ export function installNewCity({ CITY_PLOTS, ROADS: roads, LANDMASSES, LANDMARKS
 
 export const canDriveNew = (x, z) => drivable(x, z, 0.3);
 
+/** Bilen får plats här utan att stå i ett hinder, i vattnet eller på spåren. */
+function free(x, z, heading) {
+    if (!drivable(x, z, 2) && (!groundAt(x, z) || onRailway(x, z))) return false;
+    return !cityCollider().near(x, z, 3).some((b) => inside(b, x, z) || contact(x, z, heading, CAR.halfWidth - 0.1, CAR.halfLength - 0.1, b));
+}
+
 /**
  * En sparad position från den gamla kartan flyttar bilen till starten.
  * Efter ett bygge ställs bilen i tomtens angöringsficka.
  */
 export function createNewCar(saved) {
-    const start = { ...START, speed: 0, map: MAP_ID };
+    const start = createVehicle(START);
     if (!saved) return start;
-    const x = Number(saved.x), z = Number(saved.z), heading = Number(saved.heading);
+    const x = Number(saved.x), z = Number(saved.z);
+    const heading = Number.isFinite(Number(saved.heading)) ? Number(saved.heading) : start.heading;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return start;
     if (saved.map !== MAP_ID) {
         const plot = places('plot').find((p) => p.bay.x === x && p.bay.z === z);
-        return plot ? { ...plot.bay, speed: 0, map: MAP_ID } : start;
+        return plot ? createVehicle(plot.bay) : start;
     }
-    if (!canDriveNew(x, z)) return start;
-    return { x, z, heading: Number.isFinite(heading) ? heading : start.heading, speed: 0, map: MAP_ID };
+    return free(x, z, heading) ? createVehicle({ x, z, heading }) : start;
 }

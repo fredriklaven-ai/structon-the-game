@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ChunkedBuilder, MeshBuilder, SCALE, addSiteFence, addSiteSign, createNetwork } from '../city-render/index.js';
 import { buildWater } from '../city-render/streets.js';
+import { barriers } from './collision.js';
 import { BOUNDS, LAND, RAILWAY, center, greyVolumes, groundAt, mergedRoads, places } from './map.js';
 
 const GROUND = { concrete: '#8a8884', grass: '#7d8474', asphalt: '#6c6c6c', cobble: '#8f8a84', park: '#76806c', pavement: '#a3a19c', gravel: '#77736e' };
@@ -25,6 +26,10 @@ function buildGreyStreets(library, { network }) {
         const xs = [r.x1 + r.ux * a, r.x1 + r.ux * b], zs = [r.z1 + r.uz * a, r.z1 + r.uz * b];
         const px = r.ux ? 0 : r.half, pz = r.ux ? r.half : 0;
         chunks.at(r.x1, r.z1).get('matte').box(Math.min(...xs) - px, -0.5, Math.min(...zs) - pz, Math.max(...xs) + px, SCALE.roadY + (r.index % 3) * 0.004, Math.max(...zs) + pz, '#4c4d4f');
+    }
+    for (const e of barriers()) {
+        const h = e.kind === 'wall' ? 1.6 : 1;
+        chunks.at(e.x1, e.z1).get('matte').box(Math.min(e.x1, e.x2, e.x1 + e.nx * 0.3), -0.5, Math.min(e.z1, e.z2, e.z1 + e.nz * 0.3), Math.max(e.x1, e.x2, e.x1 + e.nx * 0.3), h, Math.max(e.z1, e.z2, e.z1 + e.nz * 0.3), '#6f6e6b');
     }
     for (const p of places()) {
         const along = Math.abs(Math.sin(p.bay.heading)) > 0.5;

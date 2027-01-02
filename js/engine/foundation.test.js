@@ -198,3 +198,29 @@ test('skarvad påle till berg håller grundnoden', () => {
     assert.equal(head.isBedrockPinned, false);
     assert.equal(splice.pileHeadHeld, false);
 });
+
+test('påle mellan grundnoder i lutning överför inte bergstöd', () => {
+    const physics = new PhysicsEngine();
+    const terrain = new TerrainEngine({
+        seed: 91, leftX: -12, rightX: 12, surfaceY: 0, bedrockY: -5.4,
+        surfaceAmp: 1.6, bedrockAmp: 0.2, soilType: 'soft_clay'
+    });
+    physics.terrain = terrain;
+    const highX = -2;
+    const lowX = -8;
+    assert.ok(terrain.surfaceY(highX) - terrain.surfaceY(lowX) > 0.45);
+    const high = physics.addNode(highX, terrain.surfaceY(highX), false, 'soft_clay', 0);
+    const low = physics.addNode(lowX, terrain.surfaceY(lowX), false, 'soft_clay', 0);
+    const tipHigh = physics.addNode(highX, terrain.bedrockY(highX) - 0.4, false, 'bedrock', 0);
+    const tipLow = physics.addNode(lowX, terrain.bedrockY(lowX) - 0.4, false, 'bedrock', 0);
+    const pileHigh = physics.addMember(high, tipHigh, 'pile_driven');
+    physics.addMember(low, tipLow, 'pile_driven');
+    physics.addMember(high, low, 'pile_driven');
+    assert.equal(high.pileHeadHeld, true);
+    assert.equal(low.pileHeadHeld, true);
+    physics.removeMember(pileHigh);
+    assert.equal(high.fixed, false);
+    assert.equal(high.isBedrockPinned, false);
+    assert.equal(high.pileHeadHeld, false);
+    assert.equal(low.fixed, true);
+});

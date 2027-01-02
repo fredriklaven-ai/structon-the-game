@@ -241,6 +241,7 @@ export class PhysicsEngine {
         const lower = (a.y ?? 0) <= (b.y ?? 0) ? a : b;
         const upper = lower === a ? b : a;
         if ((upper.y ?? 0) - (lower.y ?? 0) < 0.4) return;
+        if (!this._pileSupportBelowSurface(lower)) return;
         if (!this._nodeReachesRock(lower)) return;
         const head = upper;
         const terrain = this.terrain;
@@ -312,6 +313,14 @@ export class PhysicsEngine {
         };
     }
 
+    _pileSupportBelowSurface(node) {
+        if (!node) return false;
+        if (node.pileTipBearing) return true;
+        const terrain = this.terrain;
+        const surf = terrain ? terrain.surfaceY(node.x) : 0;
+        return (node.y ?? 0) < surf - 0.35;
+    }
+
     _nodeReachesRock(node, seen = new Set()) {
         if (!node || seen.has(node)) return false;
         seen.add(node);
@@ -321,6 +330,7 @@ export class PhysicsEngine {
             if (!member || member.isBroken || !member.material?.isPile || member.material?.isFrictionPile) continue;
             const other = member.nodeA === node ? member.nodeB : member.nodeA;
             if (!other || (other.y ?? 0) >= (node.y ?? 0) - 0.2) continue;
+            if (!this._pileSupportBelowSurface(other) && !(other.isBedrockPinned && !other.pileHeadHeld)) continue;
             if (this._nodeReachesRock(other, seen)) return true;
         }
         return false;

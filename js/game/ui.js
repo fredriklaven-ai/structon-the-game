@@ -5,7 +5,7 @@
  */
 
 import { MATERIALS, getSoil, resolveSoilId } from '../engine/materials.js';
-import { CITY_PLOTS, LANDMASSES, ROADS } from './city.js';
+import { CITY_PLOTS, LANDMARKS, LANDMASSES, ROADS } from './city.js';
 
 export class UIManager {
     constructor(game, canvas) {
@@ -856,7 +856,8 @@ export class UIManager {
         const snapshot = {
             nodes: this.game.physics.nodes.map(n => ({
                 x: n.x, y: n.y, z: n.z || 0, fixed: n.fixed, soilType: n.soilType, id: n.id,
-                isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor
+                isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor,
+                pileHeadHeld: !!n.pileHeadHeld, pileHeadPrev: n.pileHeadPrev || null
             })),
             members: this.game.physics.members.filter(m => !m.isBroken).map(m => ({
                 nodeAIdx: this.game.physics.nodes.indexOf(m.nodeA),
@@ -889,6 +890,8 @@ export class UIManager {
             node.isBedrockPinned = !!nData.isBedrockPinned;
             node.initialBedrockPinned = node.isBedrockPinned;
             node.isGroundAnchor = !!nData.isGroundAnchor;
+            node.pileHeadHeld = !!nData.pileHeadHeld;
+            node.pileHeadPrev = nData.pileHeadPrev || null;
             nodeMap.push(node);
         }
 
@@ -938,6 +941,14 @@ export class UIManager {
             ctx.fillStyle = done ? '#cfc3b0' : (site.zone === 'city' ? '#8a8178' : '#7f9458');
             const h = done ? 22 * scale : 16 * scale;
             ctx.fillRect(p.x - 10 * scale, p.y - h / 2, 20 * scale, h);
+        }
+        for (const landmark of LANDMARKS) {
+            if (landmark.id === 'vasagatan' || landmark.id === 'gamla-stan') continue;
+            const p = toScreen(landmark.x, landmark.z);
+            ctx.fillStyle = landmark.id === 'kungliga-slottet' ? '#c4a46a' : '#d8c7a6';
+            const w = landmark.id === 'kungliga-slottet' ? 10 : 12;
+            const d = landmark.id === 'centralplan' ? 4 : 8;
+            ctx.fillRect(p.x - (w * scale) / 2, p.y - (d * scale) / 2, w * scale, d * scale);
         }
         ctx.save();
         ctx.translate(width / 2, height / 2);

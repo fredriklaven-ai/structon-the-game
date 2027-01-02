@@ -1,8 +1,11 @@
 /**
  * Stad, vägar och bilkörning mellan fastigheterna.
  * Kartan är en förenklad Stockholms innerstad med vatten kring öarna.
- * Den är inte en inmätningsriktig karta. Inga vapen, ingen strid och
- * ingen brottslighet: bilen används för att ta sig mellan rivningstomter
+ * Innersta delen kring Centralstationen och Kungliga slottet följer det
+ * kända läget: station, spår, Vasagatan, Centralplan, vatten, broar,
+ * Gamla stan och slottets massa. Den är inte en inmätningsriktig karta
+ * och bygger inte på kartbilder. Inga vapen, ingen strid och ingen
+ * brottslighet: bilen används för att ta sig mellan rivningstomter
  * i staden och exploateringsområden utanför.
  */
 
@@ -30,20 +33,35 @@ function gridRoads(xs, zs) {
 }
 
 export const ROADS = [
-    // Norrmalm och Östermalm, tätare norr om Strömmen.
-    ...gridRoads([-16, 6, 28, 50, 72, 94], [50, 72, 94]),
+    // Norrmalm norr om stationen. x = 6 slutar vid Klaraberg så stationskvarteret blir bredare.
+    ...gridRoads([-16, 6, 28, 50, 72, 94], [72, 94]),
+    { x1: 28, z1: 50, x2: 28, z2: 72 },
+    { x1: 50, z1: 50, x2: 50, z2: 72 },
+    { x1: 72, z1: 50, x2: 72, z2: 72 },
+    { x1: 94, z1: 50, x2: 94, z2: 72 },
+    // Vasagatan väster om Centralstationen, ner mot Centralplan.
+    { x1: -16, z1: 44, x2: -16, z2: 72 },
+    // Stationsgatan längs stationens södra sida.
+    { x1: -16, z1: 50, x2: 94, z2: 50 },
+    // Gata öster om stationsplattformarna. Centralbron ligger kvar på x = 10.
+    { x1: 22, z1: 44, x2: 22, z2: 72 },
+    // Centralplan mot vattnet, fram till bron och plattformsgatan.
+    { x1: -16, z1: 44, x2: 22, z2: 44 },
     // Kungsholmen väster om vattnet.
     ...gridRoads([-104, -82, -60], [36, 58, 80]),
-    // Gamla stan, litet gatunät på ön.
-    ...gridRoads([0, 20], [12, 28]),
+    // Gamla stan: kajgata mot slottet och en sydlig gränd. Broarna landar i kajgatan.
+    { x1: 10, z1: 6, x2: 10, z2: 27 },
+    { x1: -4, z1: 27, x2: 30, z2: 27 },
+    { x1: 2, z1: 8, x2: 22, z2: 8 },
     // Södermalm söder om Söderström.
     ...gridRoads([-28, -6, 16, 38], [-32, -54, -76]),
     // Broar mellan öarna.
     { x1: -60, z1: 58, x2: -16, z2: 58 },
-    { x1: 10, z1: 50, x2: 10, z2: 28 },
-    { x1: 10, z1: 28, x2: 10, z2: 12 },
-    { x1: 10, z1: 12, x2: 10, z2: -32 },
-    { x1: -82, z1: 36, x2: -28, z2: -32 },
+    { x1: 10, z1: 44, x2: 10, z2: 27 },
+    { x1: -4, z1: 44, x2: -4, z2: 27 },
+    { x1: 10, z1: 6, x2: 10, z2: -32 },
+    { x1: -82, z1: 36, x2: -38, z2: -32 },
+    { x1: -38, z1: -32, x2: -28, z2: -32 },
     // Ytterområden.
     { x1: 28, z1: 94, x2: 28, z2: 158 },
     { x1: -104, z1: 58, x2: -168, z2: 58 },
@@ -55,14 +73,27 @@ export const ROADS = [
 export const LANDMASSES = [
     { id: 'kungsholmen', name: 'Kungsholmen', x: -84, z: 58, rx: 38, rz: 36 },
     { id: 'norrmalm', name: 'Norrmalm–Östermalm', x: 44, z: 74, rx: 80, rz: 40 },
-    { id: 'gamla-stan', name: 'Gamla stan', x: 10, z: 20, rx: 17, rz: 15 },
+    { id: 'centralplan', name: 'Centralplan', x: -2, z: 48, rx: 26, rz: 11 },
+    { id: 'gamla-stan', name: 'Gamla stan', x: 12, z: 15, rx: 30, rz: 16 },
     { id: 'sodermalm', name: 'Södermalm', x: 12, z: -55, rx: 60, rz: 42 },
     { id: 'solbacken', name: 'Solbacken', x: 24, z: 150, rx: 30, rz: 26 },
     { id: 'flygstraket', name: 'Flygstråket', x: -160, z: 56, rx: 28, rz: 24 },
     { id: 'hamnlaget', name: 'Hamnen', x: 148, z: 42, rx: 32, rz: 34 }
 ];
 
+/** Landmärken i den innersta staden. Läget är ungefärligt, inte inmätt. */
+export const LANDMARKS = [
+    { id: 'centralstationen', name: 'Centralstationen', x: -3, z: 61, reach: 16 },
+    { id: 'vasagatan', name: 'Vasagatan', x: -16, z: 58, reach: 11 },
+    { id: 'centralplan', name: 'Centralplan', x: -3, z: 44, reach: 16 },
+    { id: 'kungliga-slottet', name: 'Kungliga slottet', x: 29, z: 17.6, reach: 16 },
+    { id: 'gamla-stan', name: 'Gamla stan', x: 6, z: 16, reach: 14 }
+];
+
 export const CAR_START = { x: 6, z: 72, heading: Math.PI / 2, speed: 0 };
+
+/** Järnvägsbron väster om Vasagatan. Ändarna ligger på land, däcket går över vatten. */
+export const RAIL_BRIDGE = { x: -26, z0: -23.5, z1: 48, halfWidth: 1.6 };
 
 export function distToSegment(px, pz, road) {
     const point = nearestPointOnRoad(px, pz, road);
@@ -103,6 +134,11 @@ export function cityGroundHeight(x, z) {
     for (const site of Object.values(CITY_PLOTS)) {
         nearest = Math.min(nearest, Math.hypot(x - site.x, z - site.z) - 16);
     }
+    if (isLand(x, z)) {
+        for (const landmark of LANDMARKS) {
+            nearest = Math.min(nearest, Math.hypot(x - landmark.x, z - landmark.z) - 10);
+        }
+    }
     if (nearest <= 8) return 0;
     if (nearest >= 20) return raw;
     return raw * ((nearest - 8) / 12);
@@ -121,6 +157,20 @@ export function onPlotApron(x, z, plotId) {
 export function canDriveTo(x, z) {
     if (onRoad(x, z)) return true;
     return Object.keys(CITY_PLOTS).some((id) => onPlotApron(x, z, id));
+}
+
+export function nearestLandmark(x, z, maxDistance = 16) {
+    let best = null;
+    let bestDist = maxDistance;
+    for (const landmark of LANDMARKS) {
+        const dist = Math.hypot(x - landmark.x, z - landmark.z);
+        const reach = Math.min(maxDistance, landmark.reach);
+        if (dist <= reach && dist <= bestDist) {
+            best = { ...landmark, distance: dist };
+            bestDist = dist;
+        }
+    }
+    return best;
 }
 
 export function nearestPlot(x, z, maxDistance = PLOT_REACH) {

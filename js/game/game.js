@@ -13,9 +13,19 @@ import { TerrainEngine, buildAnchorNodes } from '../engine/terrain.js';
 import { View3D } from './view3d.js';
 import { CityView } from './city-view.js';
 import { byggherreBrief } from './coords3d.js';
+import { buildGuide } from './build-guide.js';
+import {
+    defaultDesign,
+    designMaterials,
+    designProblems,
+    erectDesignedFrame,
+    frameChoices,
+    strutChoices
+} from './projektering.js';
 import {
     createCar,
     driveInputFromKeys,
+    nearestLandmark,
     nearestPlot,
     plotSite,
     stepCar
@@ -438,7 +448,10 @@ export class StructonGame {
         this.saveCompany();
         this.setDriveChrome(false);
         this.startLevel(levelFromProject(chosen.plot, chosen.use));
-        this.showToast(`Beställ material innan du bygger. Tidsfrist ${chosen.plot.deadlineDays} dagar.`);
+        if (this.company.active?.designed && this.company.active?.design) {
+            this.assignProjectTeam({ silent: true });
+        }
+        this.showToast(`Projektera huset och ge uppdraget till projekteringsgruppen. Tidsfrist ${chosen.plot.deadlineDays} dagar.`);
     }
 
     clearDriveKeys() {
@@ -485,6 +498,10 @@ export class StructonGame {
         if (toolbox) toolbox.style.display = driving ? 'none' : '';
         if (dock) dock.style.display = driving ? 'none' : '';
         if (brief) brief.style.display = driving ? 'none' : '';
+        const guide = document.getElementById('build-guide');
+        if (guide) guide.hidden = driving;
+        const projektering = document.getElementById('projektering');
+        if (projektering) projektering.hidden = driving || !this.developmentMode;
         if (driveHud) driveHud.style.display = driving ? 'flex' : 'none';
         if (buildControls) buildControls.style.display = driving ? 'none' : 'flex';
         document.body.classList.toggle('drive-mode', driving);
@@ -513,13 +530,14 @@ export class StructonGame {
         const done = plot ? this.company.completed.find((item) => item.plotId === plot.id) : null;
         const rentRate = Math.round(portfolioRentPerSecond(this.company));
         if (placeEl) {
+            const landmark = this.company.car ? nearestLandmark(this.company.car.x, this.company.car.z) : null;
             if (done) {
                 const use = useById(done.useId);
                 placeEl.innerText = `${plot.name} · din ${use?.name || 'fastighet'}`;
             } else if (plot) {
                 placeEl.innerText = `${plot.name} · ${plot.zone === 'city' ? 'riven stadstomt' : 'exploateringsområde'}`;
             } else {
-                placeEl.innerText = 'Kör på stadens gator';
+                placeEl.innerText = landmark ? landmark.name : 'Kör på stadens gator';
             }
         }
         const rentEl = document.getElementById('drive-rent');
@@ -1299,6 +1317,7 @@ export class StructonGame {
     updateHUD() {
         if (this.gameState === 'drive') {
             this.updateDriveHud();
+            this.updateBuildGuide();
             return;
         }
         const stats = this.physics.stats;
@@ -1352,6 +1371,204 @@ export class StructonGame {
                 if (timerLabel) timerLabel.innerText = 'Katastroflabb';
             }
         }
+
+        this.updateBuildGuide();
+    }
+
+    updateBuildGuide() {
+        const panel = document.getElementById('build-guide');
+        if (!panel) return;
+        const startModal = document.getElementById('start-modal');
+        const startOpen = startModal && startModal.style.display !== 'none';
+        const show = this.gameState === 'build' && !startOpen;
+        panel.hidden = !show;
+        if (!show) {
+            document.querySelectorAll('.guide-next').forEach((el) => el.classList.remove('guide-next'));
+            const projektering = document.getElementById('projektering');
+            if (projektering) projektering.hidden = true;
+            return;
+        }
+
+        const plot = this.developmentMode ? plotById(this.company.active?.plotId) : null;
+        const use = this.developmentMode ? useById(this.company.active?.useId) : null;
+        const guide = buildGuide({
+            developmentMode: this.developmentMode,
+            orderedMaterials: this.company.active?.orderedMaterials || [],
+            members: this.physics.members,
+            buildingHeight: this.physics.stats?.buildingHeight || 0,
+            buildingDepth: this.physics.stats?.buildingDepth || 0,
+            targetHeight: this.currentLevel?.targetHeight || 0,
+            activeTool: this.ui?.activeTool,
+            dragging: !!this.ui?.isInteracting,
+            plot,
+            use,
+            surfaceY: (x) => this.physics.terrain ? this.physics.terrain.surfaceY(x) : 0,
+            columnMaterial: use?.materials?.find((key) => MATERIALS[key]?.isColumn) || 'column_wood',
+            beamMaterial: use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood',
+            columnLabel: MATERIALS[use?.materials?.find((key) => MATERIALS[key]?.isColumn) || 'column_wood']?.shortName || 'pelare',
+            beamLabel: MATERIALS[use?.materials?.find((key) => key === 'wood' || key === 'steel' || key === 'concrete_reinforced') || 'wood']?.shortName || 'balkar',
+            pileMaterial: use?.materials?.find((key) => MATERIALS[key]?.isPile) || 'pile_driven',
+            strongMaterial: use?.materials?.find((key) => key === 'column_steel' || key === 'column_rc' || key === 'steel') || 'column_steel',
+            strutMaterial: use?.materials?.find((key) => MATERIALS[key]?.isStrut) || this.currentLevel?.allowedMaterials?.find((key) => MATERIALS[key]?.isStrut) || 'strut_wood',
+            minFloors: use?.minFloors || this.currentLevel?.minFloors || 0,
+            testScenario: plot?.testScenario || this.currentLevel?.testScenario || null,
+            ground: plot?.ground || this.currentLevel?.ground || null,
+            maxStressAllowed: this.developmentMode
+                ? 0.9
+                : (this.currentLevel?.starThresholds?.maxStressAllowed ?? 0.95),
+            design: this.company.active?.design || null,
+            designed: !!this.company.active?.designed
+        });
+        this.renderProjektering();
+
+        const howText = guide.how.join('\n');
+        const signature = `${guide.id}|${guide.next}|${guide.recommendTool}|${guide.recommendMaterial}|${howText}`;
+        if (panel.dataset.signature !== signature) {
+            panel.dataset.signature = signature;
+            const stepEl = document.getElementById('build-guide-step');
+            const titleEl = document.getElementById('build-guide-title');
+            const nextEl = document.getElementById('build-guide-next');
+            const howEl = document.getElementById('build-guide-how');
+            if (stepEl) stepEl.innerText = `Steg ${guide.step} av ${guide.total}`;
+            if (titleEl) titleEl.innerText = guide.title;
+            if (nextEl) nextEl.innerText = guide.next;
+            if (howEl && howEl.dataset.how !== howText) {
+                howEl.dataset.how = howText;
+                howEl.innerHTML = guide.how.map((line) => `<li>${line}</li>`).join('');
+            }
+            panel.classList.toggle('ready', guide.ready);
+        }
+
+        document.querySelectorAll('.tool-btn').forEach((btn) => {
+            btn.classList.toggle('guide-next', !!guide.recommendTool && btn.id === `tool-${guide.recommendTool}`);
+        });
+        document.querySelectorAll('.mat-card').forEach((card) => {
+            card.classList.toggle('guide-next', !!guide.recommendMaterial && card.dataset.material === guide.recommendMaterial);
+        });
+    }
+
+    ensureDesign() {
+        const plot = plotById(this.company.active?.plotId);
+        const use = useById(this.company.active?.useId);
+        if (!plot || !use || !this.company.active) return null;
+        if (!this.company.active.design) this.company.active.design = defaultDesign(plot, use);
+        return this.company.active.design;
+    }
+
+    renderProjektering() {
+        const panel = document.getElementById('projektering');
+        if (!panel) return;
+        const show = this.developmentMode && this.gameState === 'build';
+        panel.hidden = !show;
+        if (!show) return;
+        const plot = plotById(this.company.active?.plotId);
+        const use = useById(this.company.active?.useId);
+        const design = this.ensureDesign();
+        if (!plot || !use || !design) return;
+        const signature = JSON.stringify({ design, designed: !!this.company.active.designed, plot: plot.id, use: use.id });
+        if (panel.dataset.signature === signature) return;
+        panel.dataset.signature = signature;
+
+        const frames = frameChoices(use).map((item) => `<option value="${item.id}" ${design.frame === item.id ? 'selected' : ''}>${item.label}</option>`).join('');
+        const maxFloors = plot.maxFloors;
+        const floorOptions = [];
+        for (let floors = use.minFloors; floors <= maxFloors; floors++) {
+            if (floors * 3.2 > plot.maxHeight + 0.05) continue;
+            floorOptions.push(`<option value="${floors}" ${Number(design.floors) === floors ? 'selected' : ''}>${floors} våningar</option>`);
+        }
+        const spacingOptions = [use.minColumnSpacing, Number(design.spacing), use.minColumnSpacing + 1]
+            .filter((spacing, index, list) => list.indexOf(spacing) === index)
+            .map((spacing) => `<option value="${spacing}" ${Number(design.spacing) === spacing ? 'selected' : ''}>${spacing} m</option>`)
+            .join('');
+        const depthOptions = [use.minDepth, Math.max(use.minDepth, 4), use.minDepth + 1]
+            .filter((depth, index, list) => list.indexOf(depth) === index)
+            .map((depth) => `<option value="${depth}" ${Number(design.depth) === depth ? 'selected' : ''}>${depth} m</option>`)
+            .join('');
+        const strutOptions = strutChoices(use)
+            .map((item) => `<option value="${item.id}" ${design.struts === item.id ? 'selected' : ''}>${item.label}</option>`)
+            .join('');
+
+        panel.innerHTML = `
+            <span class="brief-kicker">Projekteringsgruppen</span>
+            <strong>Välj komponenter</strong>
+            <label>Stomme <select data-design="frame">${frames}</select></label>
+            <label>Våningar <select data-design="floors">${floorOptions.join('')}</select></label>
+            <label>Pelaravstånd <select data-design="spacing">${spacingOptions}</select></label>
+            <label>Djup <select data-design="depth">${depthOptions}</select></label>
+            <label>Bjälklag <select data-design="floorBeams">
+                <option value="yes" ${design.floorBeams ? 'selected' : ''}>Bjälklag på varje våning</option>
+                <option value="no" ${design.floorBeams ? '' : 'selected'}>Inget bjälklag</option>
+            </select></label>
+            <label>Strävor <select data-design="struts">${strutOptions}</select></label>
+            ${plot.needsPiles ? `<label>Grund <select data-design="piles">
+                <option value="yes" ${design.piles ? 'selected' : ''}>Pålar till berg</option>
+                <option value="no" ${design.piles ? '' : 'selected'}>Utan pålar</option>
+            </select></label>` : ''}
+            <button class="btn btn-primary" id="assign-team-btn" type="button">Ge uppdrag</button>
+        `;
+        panel.querySelectorAll('[data-design]').forEach((field) => {
+            field.addEventListener('change', () => this.updateDesignField(field.dataset.design, field.value));
+        });
+        panel.querySelector('#assign-team-btn')?.addEventListener('click', () => this.assignProjectTeam());
+    }
+
+    updateDesignField(key, value) {
+        const design = this.ensureDesign();
+        if (!design) return;
+        if (key === 'floors' || key === 'spacing' || key === 'depth') design[key] = Number(value);
+        else if (key === 'floorBeams' || key === 'piles') design[key] = value === 'yes';
+        else design[key] = value;
+        this.company.active.designed = false;
+        const panel = document.getElementById('projektering');
+        if (panel) panel.dataset.signature = '';
+        this.saveCompany();
+        this.updateHUD();
+    }
+
+    assignProjectTeam({ silent = false } = {}) {
+        const plot = plotById(this.company.active?.plotId);
+        const use = useById(this.company.active?.useId);
+        const design = this.ensureDesign();
+        if (!plot || !use || !design) return;
+        const problems = designProblems(plot, use, design);
+        if (problems.length) {
+            if (!silent) this.showToast(problems[0]);
+            return;
+        }
+        for (const key of designMaterials(plot, use, design)) {
+            const ordered = orderMaterial(this.company, key);
+            if (!ordered.ok) {
+                if (!silent) this.showToast(ordered.reason);
+                return;
+            }
+        }
+        this.startLevel(this.currentLevel);
+        const built = erectDesignedFrame(this.physics, design, plot, use);
+        if (!built.ok) {
+            if (!silent) this.showToast(built.reason || 'Projekteringsgruppen kunde inte resa huset.');
+            return;
+        }
+        this.company.active.designed = true;
+        this.ui?.saveState();
+        this.focusDesignedHouse();
+        this.updateMaterialPalette();
+        this.syncConstructionDays();
+        this.saveCompany();
+        this.updateHUD();
+        if (!silent) this.showToast('Projekteringsgruppen har rest huset efter dina komponentval.');
+    }
+
+    focusDesignedHouse() {
+        const view = this.view3d;
+        if (!view) {
+            this.ui?.fitOverview();
+            return;
+        }
+        const surf = this.physics.terrain ? this.physics.terrain.surfaceY(0) : 0;
+        const height = this.physics.stats?.buildingHeight || 6.4;
+        view.target.set(0, surf + Math.max(2.4, height * 0.45), 2);
+        view.distance = Math.max(16, height * 2.4);
+        view._applyCamera();
     }
 
     showToast(message) {

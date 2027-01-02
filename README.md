@@ -57,3 +57,34 @@ node server.js
 Öppna sedan `http://localhost:3000` i webbläsaren!
 
 Three.js (MIT) ligger i `js/vendor/` så spelet fungerar utan extra byggsteg och kan publiceras på GitHub Pages.
+
+### Grafik i 3D-staden
+
+Staden ritas av modulerna i `js/game/city-render/`: himmel och ljus, PBR-material, fasader i verklig fönsterskala med egen bottenvåning, gatumiljö och efterbehandling. Texturerna är CC0 från Poly Haven och licenserna står i `img/city/LICENSES.md`.
+
+- **Grafik**: Låg, Mellan eller Hög. Nivån väljs automatiskt och sänks om bilden hackar. Knappen *Grafik* i körläget eller `?quality=low|medium|high` låser valet.
+- **Ljus**: gryning, dag, sen eftermiddag (standard), regn och blå timmen. Byt med knappen *Ljus* eller `?mood=gryning|dag|sen_eftermiddag|regn|bla_timmen`.
+- **Mätning**: `?stats=1` visar bildfrekvens, ritanrop och trianglar mot nivåns budget.
+
+Renderingen är oberoende av kartan. `legacy.js` och `legacy-map.js` kopplar in den nuvarande staden. En ny karta använder `CityRenderer` direkt:
+
+```js
+import { CityRenderer, createNetwork, placeStreetFurniture } from './city-render/index.js';
+
+const network = createNetwork([{ x1: 0, z1: 0, x2: 200, z2: 0, kind: 'main' }]);
+const gfx = new CityRenderer(scene, camera, renderer, { mood: 'dag' });
+gfx.build({
+    network,
+    bounds: { x0: -100, x1: 300, z0: -100, z1: 100 },
+    groundAt: (x, z) => 'pavement', // null ger vatten
+    buildings: [{ x0: 10, x1: 28, z0: 10, z1: 24, floors: 5, style: 'classic' }],
+    furniture: placeStreetFurniture(network)
+});
+gfx.setMood('regn', 2); // tonar över på två sekunder
+
+// Varje bildruta:
+gfx.follow(car, state, gfx.tick());
+gfx.render(state);
+```
+
+Bilen skapas med `gfx.makeCar()` och läggs i scenen. `state` är `{ x, z, heading, speed }`. Hus är axelparallella rektanglar i meter, med +x åt öster och +z åt norr.

@@ -247,13 +247,50 @@ export const PLOTS = [
     }
 ];
 
+export const COMPANY_SAVE_VERSION = 2;
+
 export function createCompany() {
     return {
+        saveVersion: COMPANY_SAVE_VERSION,
         cash: STARTING_CASH,
         ownedPlotIds: [],
         completed: [],
         agreements: [],
         active: null
+    };
+}
+
+
+/**
+ * Upgrade legacy localStorage company saves without changing earned state.
+ * Saves that predate agreement tracking get grandfathered agreements only for
+ * development plots already owned, completed, or represented by the active
+ * project. Explicit agreement arrays are authoritative, including an empty one.
+ */
+export function migrateCompanySave(saved) {
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return createCompany();
+    const version = Number.isInteger(saved.saveVersion) ? saved.saveVersion : 0;
+    const ownedPlotIds = Array.isArray(saved.ownedPlotIds) ? [...saved.ownedPlotIds] : [];
+    const completed = Array.isArray(saved.completed) ? saved.completed : [];
+    const hasAgreementHistory = Array.isArray(saved.agreements);
+    let agreements = hasAgreementHistory ? [...saved.agreements] : [];
+    if (version < COMPANY_SAVE_VERSION && !hasAgreementHistory) {
+        const legacyPlotIds = new Set([
+            ...ownedPlotIds,
+            ...completed.map((item) => item?.plotId).filter(Boolean),
+            saved.active?.plotId
+        ].filter(Boolean));
+        const grandfathered = PLOTS
+            .filter((plot) => plot.zone === 'development' && legacyPlotIds.has(plot.id))
+            .map((plot) => plot.id);
+        agreements = [...new Set([...agreements, ...grandfathered])];
+    }
+    return {
+        ...saved,
+        saveVersion: COMPANY_SAVE_VERSION,
+        ownedPlotIds,
+        completed,
+        agreements
     };
 }
 

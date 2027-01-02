@@ -11,6 +11,7 @@ import {
     nearestLandmark,
     nearestPlot,
     plotGuide,
+    steerHint,
     PLOT_GUIDE_REACH,
     PLOT_REACH,
     onRoad,
@@ -133,6 +134,12 @@ test('körvyn namnger närmaste tomt redan från Centralstationen', () => {
     assert.equal(guide.close, false);
     assert.equal(guide.compass, 'öster');
     assert.equal(guide.steer, 'rakt fram');
+    assert.equal(steerHint(0, 10, 0), 'åt höger');
+    assert.equal(steerHint(0, -10, 0), 'åt vänster');
+    assert.equal(steerHint(Math.PI / 2, 0, 10), 'åt vänster');
+    let turning = { ...CAR_START, heading: 0, speed: 8 };
+    turning = stepCar(turning, { throttle: 0, steer: 1, brake: false }, 0.05);
+    assert.ok(turning.heading > 0);
     const atPlot = plotGuide(CITY_PLOTS.citylaget.x, CITY_PLOTS.citylaget.z, 0);
     assert.equal(atPlot.close, true);
     assert.equal(atPlot.id, 'citylaget');

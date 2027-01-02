@@ -535,11 +535,11 @@ export class StructonGame {
             this.showToast('Kör närmare en tomt.');
             return;
         }
-        this.isPaused = true;
         if (this.completedPlot(this.nearbyPlotId)) {
             this.showToast('Huset står redan på tomten.');
             return;
         }
+        this.isPaused = true;
         this.buyAndChooseUse(this.nearbyPlotId);
         const modal = document.getElementById('market-modal');
         if (modal && modal.style.display === 'none') this.isPaused = false;

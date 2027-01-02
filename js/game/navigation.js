@@ -402,7 +402,7 @@ export function updateNavigation(nav, car) {
     if (offRoute || backtracked) {
         const fresh = plan(goal, car);
         if (fresh) {
-            current = fresh;
+            current = nav.story ? { ...fresh, story: true } : fresh;
             spot = locateOnRoute(fresh.route, car.x, car.z, 0);
         }
     }

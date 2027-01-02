@@ -29,6 +29,7 @@ test('vägvisning fungerar till valfri plats', () => {
     const off = updateNavigation(nav, { x: 94, z: 94, heading: 0 });
     assert.equal(off.rerouted, true);
     assert.equal(off.place, goal);
+    assert.equal(updateNavigation({ ...nav, story: true }, { x: 94, z: 94, heading: 0 }).story, true);
     assert.equal(updateNavigation(nav, { x: goal.x, z: goal.z }).arrived, true);
     assert.equal(startNavigation({ x: goal.x, z: goal.z }, goal), null);
     assert.ok(findRoute(car, { x: 60, z: 94, radius: 6 }).length > 0);

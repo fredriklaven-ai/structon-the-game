@@ -39,7 +39,7 @@
 .st-turn { flex: none; width: 40px; height: 40px; fill: none; stroke: var(--st-accent); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 .st-bar { display: block; height: 4px; margin-top: 4px; background: rgba(241, 237, 228, .18); }
 .st-bar i { display: block; height: 100%; background: #6FA287; }
-.st-root .st-link { align-self: flex-start; min-height: 36px; padding: 0 12px; margin-top: 4px; background: transparent; border: 1px solid rgba(241, 237, 228, .35); border-radius: 4px; }
+.st-root .st-link { align-self: flex-start; min-height: 44px; padding: 0 12px; margin-top: 4px; background: transparent; border: 1px solid rgba(241, 237, 228, .35); border-radius: 4px; }
 .st-root .st-link:hover { border-color: var(--st-accent); }
 body.st-routing .route-guide { display: none !important; }
 body.st-on:not(.st-routing) .route-guide { top: calc(var(--st-top, 80px) + var(--st-goal-h, 0px)); }

@@ -222,7 +222,12 @@ export class Story {
         document.body.classList.toggle('st-routing', !!g.navigation?.story);
 
         const top = (document.querySelector('.top-hud')?.getBoundingClientRect().bottom || 70) + 10;
-        const hud = driving ? document.getElementById('drive-hud')?.getBoundingClientRect().top : null;
+        let hud = driving ? document.getElementById('drive-hud')?.getBoundingClientRect().top : null;
+        if (hud && window.innerWidth > 760) {
+            // På bred skärm räcker det att gå fri från knapparna i mitten.
+            const tops = ['drive-plot-btn', 'drive-map-btn'].filter(shown).map((id) => document.getElementById(id).getBoundingClientRect().top);
+            hud = Math.min(window.innerHeight, ...tops);
+        }
         const dock = !driving ? document.querySelector('.bottom-dock')?.getBoundingClientRect().top : null;
         const edge = hud || dock || window.innerHeight;
         this.css('--st-top', `${Math.round(top)}px`);

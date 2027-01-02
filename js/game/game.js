@@ -37,7 +37,6 @@ import { formatDistance, hasArrived, maneuverIcon, startNavigation, updateNaviga
 import { RouteView } from './route-view.js';
 import {
     PLOTS,
-    buyPlot,
     chooseUse,
     resumePlot,
     orderMaterial,
@@ -60,6 +59,8 @@ import { projectDays } from './schedule.js';
 import { ensureRiskRoll } from './risk.js';
 import { newAttemptId, pendingSettlement, resolveSettlement, settleActiveProject } from './settlement.js';
 import { reportMarkup, syncProjectControls } from './project-view.js';
+import { gameEvents } from './events.js';
+import { PlotCard } from './plot-card.js';
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -125,6 +126,13 @@ export class StructonGame {
         if (!this.company.car) this.company.car = createCar();
         if (!this.company.agreements) this.company.agreements = [];
         this.developmentMode = false;
+        this.events = gameEvents;
+        this.plotCard = new PlotCard({
+            getCompany: () => this.company,
+            events: this.events,
+            onBought: (result) => this.afterPlotOpened(result, false),
+            onClose: () => this.closePlotCard()
+        });
 
         this.initCallbacks();
         this.bindDOMButtons();
@@ -238,7 +246,7 @@ export class StructonGame {
                 ? (plot.agreement?.cost || 0)
                 : 0;
             const affordable = this.company.cash >= plot.price + agreementDue && !done && !owned;
-            const enabled = !!done || canContinue || affordable;
+            const enabled = !!done || canContinue || (!owned && !done);
             const rent = done ? Math.round(done.rentPerSecond || 0) : 0;
             const buyBtn = `
                     <button class="btn btn-sm ${enabled && !done ? 'btn-primary' : 'btn-disabled'}" data-buy="${plot.id}" ${enabled && !done ? '' : 'disabled'}>
@@ -248,7 +256,7 @@ export class StructonGame {
                 ? ''
                 : `<button class="btn btn-sm btn-secondary" data-route="${plot.id}" aria-label="Visa vägen till ${plot.name}">Visa väg</button>`;
             return `
-                <article class="plot-card ${enabled ? '' : 'locked'}">
+                <article class="plot-card ${enabled && (owned || affordable) ? '' : 'locked'}">
                     <h3>${plot.name}</h3>
                     <p class="plot-zone">${plot.zone === 'city' ? 'Stad · riven tomt' : 'Exploateringsområde · avtal krävs'}</p>
                     <p class="plot-price">${plot.price.toLocaleString('sv-SE')} kr · ${plot.areaM2} m²${agreementDue ? ` · avtal ${agreementDue.toLocaleString('sv-SE')} kr` : ''}</p>
@@ -326,15 +334,35 @@ export class StructonGame {
             return;
         }
         const near = nearestPlot(this.company.car?.x || 0, this.company.car?.z || 0);
+        if (!owned) {
+            this.openPlotCard(plotId, near?.id === plotId);
+            return;
+        }
         if (!near || near.id !== plotId) {
             this.showToast('Kör fram till tomten innan du köper eller fortsätter.');
             return;
         }
-        const result = owned ? resumePlot(this.company, plotId) : buyPlot(this.company, plotId);
+        const result = resumePlot(this.company, plotId);
         if (!result.ok) {
             this.showToast(result.reason);
             return;
         }
+        this.afterPlotOpened(result, true);
+    }
+
+    openPlotCard(plotId, canBuyHere = true) {
+        this.clearDriveKeys();
+        this.isPaused = true;
+        if (this.company.car) this.company.car.speed = 0;
+        if (!this.plotCard.open(plotId, { canBuyHere })) this.closePlotCard();
+    }
+
+    closePlotCard() {
+        if (this.gameState === 'drive') this.isPaused = false;
+    }
+
+    afterPlotOpened(result, owned) {
+        const plotId = result.plot.id;
         this.saveCompany();
         if (!owned && result.opened === false) {
             this.showToast(`${result.plot.name} är köpt. Avsluta bygget innan du börjar här.`);
@@ -680,7 +708,7 @@ export class StructonGame {
         if (actionBtn) {
             const canOpen = !!plot && !done;
             actionBtn.style.display = canOpen ? 'inline-flex' : 'none';
-            actionBtn.innerText = plot ? `Öppna ${plot.name}` : 'Öppna tomt';
+            actionBtn.innerText = plot ? `${this.company.ownedPlotIds.includes(plot.id) ? 'Öppna' : 'Titta på'} ${plot.name}` : 'Öppna tomt';
         }
         const levelNameEl = document.getElementById('hud-level-name');
         if (levelNameEl) levelNameEl.innerText = 'Staden';

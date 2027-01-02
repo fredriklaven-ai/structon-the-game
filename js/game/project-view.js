@@ -6,7 +6,7 @@ import { designMaterials } from './projektering.js';
 import { INCIDENT_DAYS, INCIDENT_SHARE, TRAFFIC_PLAN_COST, setTrafficPlan } from './risk.js';
 import { DELAY_COST_PER_DAY, MAX_LATE_DAYS, assessDelay, constructionSchedule, equivalentBays } from './schedule.js';
 
-const kr = (value) => `${Math.round(value || 0).toLocaleString('sv-SE')} kr`;
+const kr = (value) => `${Math.round(value || 0).toLocaleString('sv-SE')}\u00a0kr`;
 const num = (value) => (Number(value) || 0).toLocaleString('sv-SE', { maximumFractionDigits: 1 });
 const dayText = (days) => `${num(days)} ${days === 1 ? 'dag' : 'dagar'}`;
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (char) => (
@@ -86,10 +86,11 @@ export function syncProjectControls(panel, { plot, use, project, hasFrame, onCha
         box.title = `Risk för tillbud ${risk} %. Ett tillbud kostar ${Math.round(INCIDENT_SHARE * 100)} % av utvecklingen och ${INCIDENT_DAYS} dagar.`;
         box.innerHTML = `
             <p class="project-schedule" id="project-schedule"></p>
-            <label>Trafikanordningsplan <select id="traffic-plan">
-                <option value="no">Nej, ${risk} % risk</option>
-                <option value="yes">Ja, ${kr(TRAFFIC_PLAN_COST)}</option>
-            </select></label>
+            <label for="traffic-plan">Trafikanordningsplan <span>${risk} % risk för tillbud</span></label>
+            <select id="traffic-plan">
+                <option value="no">Ingen plan, tillbud kan inträffa</option>
+                <option value="yes">Beställ plan för ${kr(TRAFFIC_PLAN_COST)}</option>
+            </select>
         `;
         box.querySelector('select').addEventListener('change', (event) => {
             onChange(setTrafficPlan(box.project, event.target.value === 'yes'));

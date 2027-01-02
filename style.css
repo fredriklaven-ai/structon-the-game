@@ -1577,4 +1577,5 @@ input[type="range"]::-webkit-slider-thumb {
     color: #A7F3D0;
 }
 .project-controls .project-schedule.late { color: #FCD34D; }
-.project-controls select { max-width: 130px; min-width: 0; }
+.project-controls select { max-width: none; width: 100%; }
+.project-controls label span { color: #94A3B8; text-align: right; }

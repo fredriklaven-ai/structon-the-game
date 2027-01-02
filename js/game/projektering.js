@@ -66,6 +66,194 @@ export function frameSpec(use, frameId) {
     return frameChoices(use).find((item) => item.id === frameId) || frameChoices(use)[0] || null;
 }
 
+const NUMBER_WORDS = {
+    en: 1, ett: 1, tva: 2, två: 2, tre: 3, fyra: 4, fem: 5, sex: 6
+};
+
+function normalizeIntent(text) {
+    return String(text || '')
+        .toLowerCase()
+        .replace(/å/g, 'a')
+        .replace(/ä/g, 'a')
+        .replace(/ö/g, 'o')
+        .replace(/,/g, '.')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function readNumber(token) {
+    if (token == null || token === '') return null;
+    if (NUMBER_WORDS[token] != null) return NUMBER_WORDS[token];
+    const value = Number(token);
+    return Number.isFinite(value) ? value : null;
+}
+
+function maxFloorsFor(plot, use) {
+    const byPlot = Math.max(1, plot?.maxFloors || use?.minFloors || 2);
+    const byHeight = Math.max(1, Math.floor(((plot?.maxHeight || 99) + 0.05) / FLOOR_HEIGHT));
+    return Math.min(byPlot, byHeight);
+}
+
+function roundHalf(value) {
+    return Math.round(value * 2) / 2;
+}
+
+function frameLabel(use, frameId) {
+    return frameChoices(use).find((item) => item.id === frameId)?.label || 'stomme';
+}
+
+function strutLabel(use, strutId) {
+    return strutChoices(use).find((item) => item.id === strutId)?.label || 'strävor';
+}
+
+/**
+ * Projekteringsgruppen läser byggherrens avsikt och föreslår en stomme.
+ * Spelaren kan fortfarande styra komponenterna innan huset reses.
+ */
+export function interpretIntent(text, plot, use) {
+    const raw = String(text || '').trim();
+    const design = defaultDesign(plot, use);
+    if (!raw) {
+        return { ok: false, reason: 'Beskriv huset innan projekteringsgruppen tar uppdraget.', design, notes: [] };
+    }
+
+    const intent = normalizeIntent(raw);
+    const notes = [];
+    const maxFloors = maxFloorsFor(plot, use);
+    let understood = false;
+
+    const floorMatch = intent.match(/(\d+|en|ett|tva|tre|fyra|fem|sex)\s*(?:-?\s*)?(?:vaning|plan)/)
+        || intent.match(/(?:vaningar|vaningshus|plan)\s*(?:pa\s*)?(\d+|en|ett|tva|tre|fyra|fem|sex)/);
+    if (floorMatch) {
+        const floors = readNumber(floorMatch[1]);
+        if (floors != null) {
+            design.floors = Math.round(floors);
+            understood = true;
+        }
+    } else if (/\b(hogt|hog|sa hogt|maxhojd|sa manga vaningar)\b/.test(intent)) {
+        design.floors = maxFloors;
+        understood = true;
+    }
+
+    const spacingMatch = intent.match(/(?:pelaravstand|pelare|avstand)\s*(?:pa\s*)?(\d+(?:\.\d+)?)\s*m?/)
+        || intent.match(/(\d+(?:\.\d+)?)\s*m(?:eter)?\s*(?:mellan pelare|pelaravstand)/);
+    if (spacingMatch) {
+        design.spacing = roundHalf(Number(spacingMatch[1]));
+        understood = true;
+    } else if (/\b(brett|bred|bredare)\b/.test(intent)) {
+        design.spacing = roundHalf((Number(design.spacing) || use?.minColumnSpacing || 4) + 1);
+        understood = true;
+    }
+
+    const depthMatch = intent.match(/djup(?:et)?\s*(?:pa\s*)?(\d+(?:\.\d+)?)\s*m?/)
+        || intent.match(/(\d+(?:\.\d+)?)\s*m(?:eter)?\s*djup/);
+    if (depthMatch) {
+        design.depth = roundHalf(Number(depthMatch[1]));
+        understood = true;
+    } else if (/\b(djupt|djupare)\b/.test(intent)) {
+        design.depth = roundHalf((Number(design.depth) || use?.minDepth || 4) + 1);
+        understood = true;
+    }
+
+    const strutText = intent
+        .replace(/stalstravor|stalstrava/g, ' ')
+        .replace(/traslavor|traslava/g, ' ');
+    if (/\b(utan stravor|inga stravor|stravor nej)\b/.test(intent)) {
+        design.struts = 'none';
+        understood = true;
+    } else if (/stalstravor|stalstrava/.test(intent) && strutChoices(use).some((item) => item.id === 'strut_steel')) {
+        design.struts = 'strut_steel';
+        understood = true;
+    } else if (/traslavor|traslava/.test(intent) && strutChoices(use).some((item) => item.id === 'strut_wood')) {
+        design.struts = 'strut_wood';
+        understood = true;
+    } else if (/\b(med stravor|stravor)\b/.test(intent) && design.struts === 'none') {
+        design.struts = strutChoices(use).find((item) => item.id !== 'none')?.id || 'none';
+        understood = true;
+    }
+
+    if (/\b(betongstomme|betong|armerad)\b/.test(strutText) && frameChoices(use).some((item) => item.id === 'concrete')) {
+        design.frame = 'concrete';
+        understood = true;
+    } else if (/\b(stalstomme|stal)\b/.test(strutText) && frameChoices(use).some((item) => item.id === 'steel')) {
+        design.frame = 'steel';
+        understood = true;
+    } else if (/\b(trastomme|tra)\b/.test(strutText)) {
+        design.frame = 'wood';
+        understood = true;
+    }
+
+    if (/\b(utan bjalklag|inget bjalklag|inga bjalklag|bjalklag nej)\b/.test(intent)) {
+        design.floorBeams = false;
+        understood = true;
+    } else if (/\b(bjalklag|med bjalklag)\b/.test(intent)) {
+        design.floorBeams = true;
+        understood = true;
+    }
+
+    if (plot?.needsPiles) {
+        design.piles = true;
+        if (/\b(utan palar|inga palar)\b/.test(intent)) {
+            notes.push(`${plot.name} kräver pålar. Gruppen behåller pålningen.`);
+        }
+    } else if (/\b(utan palar|inga palar)\b/.test(intent)) {
+        design.piles = false;
+        understood = true;
+    } else if (/\b(palar|palning|med palar)\b/.test(intent)) {
+        design.piles = true;
+        understood = true;
+    }
+
+    const minFloors = use?.minFloors || 1;
+    if (design.floors < minFloors) {
+        notes.push(`${use.name} kräver minst ${minFloors} våningar. Gruppen höjer förslaget.`);
+        design.floors = minFloors;
+    }
+    if (design.floors > maxFloors) {
+        notes.push(`Bygglovet tillåter högst ${maxFloors} våningar. Gruppen sänker förslaget.`);
+        design.floors = maxFloors;
+    }
+    const minSpacing = use?.minColumnSpacing || 0;
+    if (design.spacing + 0.05 < minSpacing) {
+        notes.push(`${use.name} kräver minst ${minSpacing} m mellan pelare. Gruppen ökar avståndet.`);
+        design.spacing = minSpacing;
+    }
+    const minDepth = use?.minDepth || 0;
+    if (design.depth + 0.05 < minDepth) {
+        notes.push(`${use.name} kräver minst ${minDepth} m djup. Gruppen ökar djupet.`);
+        design.depth = minDepth;
+    }
+    const allowedFrames = frameChoices(use);
+    if (!allowedFrames.some((item) => item.id === design.frame) || (use?.strongStructure && design.frame === 'wood')) {
+        const stronger = allowedFrames.find((item) => item.id === 'steel')
+            || allowedFrames.find((item) => item.id === 'concrete')
+            || allowedFrames[0];
+        if (stronger && stronger.id !== design.frame) {
+            const why = use?.strongStructure
+                ? `${use.name} kräver starkare stomme.`
+                : `${use.name} har inte den stommen.`;
+            notes.push(`${why} Gruppen föreslår ${stronger.label.toLowerCase()}.`);
+            design.frame = stronger.id;
+        } else if (stronger) {
+            design.frame = stronger.id;
+        }
+    }
+
+    if (!understood) {
+        notes.push('Gruppen läste ingen tydlig storlek eller stomme och utgår från tomtens krav.');
+    }
+
+    const summary = [
+        `Gruppen föreslår ${design.floors} våningar, ${frameLabel(use, design.frame).toLowerCase()}, pelare ${design.spacing} m och djup ${design.depth} m.`,
+        design.floorBeams ? 'Bjälklag på varje våning.' : 'Utan bjälklag.',
+        `${strutLabel(use, design.struts)}.`,
+        design.piles ? 'Pålar till berg.' : null,
+        'Styr komponenterna innan huset reses.'
+    ].filter(Boolean).join(' ');
+
+    return { ok: true, design, notes, summary, understood };
+}
+
 export function designMaterials(plot, use, design) {
     const spec = frameSpec(use, design?.frame);
     const keys = ['concrete_cast'];

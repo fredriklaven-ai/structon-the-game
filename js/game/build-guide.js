@@ -14,7 +14,7 @@ const HOW_TO = [
 ];
 
 const PROJECT_HOW = [
-    'Komponenter: välj stomme, våningar, pelaravstånd och djup.',
+    'Komponenter: beskriv huset, eller välj stomme, våningar, pelaravstånd och djup.',
     'Bjälklag: låt våningarna få bjälklag, inte bara ett tak.',
     'Strävor: välj strävor så huset tar vind och skalv.',
     'Projekteringsgruppen reser huset. Invig när lastprovet klaras.'
@@ -308,7 +308,7 @@ function projectGuide(input, frame) {
             step: 1,
             id: 'choose',
             title: floorAsk ? 'Välj våningar' : 'Välj komponenter',
-            next: problems[0] || 'Välj stomme, våningar, bjälklag och strävor. Ge sedan uppdraget till projekteringsgruppen.',
+            next: problems[0] || 'Beskriv huset eller välj komponenter. Ge sedan uppdraget till projekteringsgruppen.',
             recommendTool: null,
             recommendMaterial: null
         };

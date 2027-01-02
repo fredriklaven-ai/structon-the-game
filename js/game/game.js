@@ -14,6 +14,8 @@ import { View3D } from './view3d.js';
 import { CityView } from './city-view.js';
 import { byggherreBrief } from './coords3d.js';
 import { buildGuide } from './build-guide.js';
+import { pendingSettlement, validSettlement, bookSettlement, resolveSettlement } from './project-economy.js';
+
 import {
     defaultDesign,
     designMaterials,
@@ -49,6 +51,14 @@ import {
     hasAgreement,
     signAgreement
 } from './development.js';
+
+const escapeReportText = text => String(text).replace(/[&<>"']/g, char =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
+// En ny identitet även om samma tomt provas igen.
+let settlementCounter = 0;
+const newSettlementId = () => globalThis.crypto?.randomUUID?.()
+    || `${Date.now()}-${++settlementCounter}-${Math.random().toString(36).slice(2)}`;
 
 /** Byt ut en canvas som redan bundits till WebGL så 2D-kontexten kan tas. */
 export function reclaimCanvas(canvas) {
@@ -163,6 +173,7 @@ export class StructonGame {
             const active = parsed.active || null;
             const activeDone = active && completed.some((item) => item.plotId === active.plotId);
             return {
+                ...(Number.isInteger(parsed.schemaVersion) ? { schemaVersion: parsed.schemaVersion } : {}),
                 cash: Number.isFinite(cash) ? cash : createCompany().cash,
                 ownedPlotIds: parsed.ownedPlotIds || [],
                 completed,
@@ -175,19 +186,63 @@ export class StructonGame {
         }
     }
 
-    saveCompany() {
+    saveCompany(company = this.company) {
         try {
             localStorage.setItem('structon_company', JSON.stringify({
-                cash: this.company.cash,
-                ownedPlotIds: this.company.ownedPlotIds,
-                completed: this.company.completed,
-                agreements: this.company.agreements || [],
-                car: this.company.car || createCar(),
-                active: this.company.active
+                ...(Number.isInteger(company.schemaVersion) ? { schemaVersion: company.schemaVersion } : {}),
+                cash: company.cash,
+                ownedPlotIds: company.ownedPlotIds,
+                completed: company.completed,
+                agreements: company.agreements || [],
+                car: company.car || createCar(),
+                active: company.active
             }));
+            return true;
         } catch (e) {
             console.warn(e);
+            return false;
         }
+    }
+
+    commitSettlementState(next) {
+        // Om skrivningen misslyckas är varken kassan eller rapportvalet ändrat.
+        if (!next || !this.saveCompany(next)) return false;
+        this.company = next;
+        return true;
+    }
+
+    showPendingSettlement() {
+        const settlement = pendingSettlement(this.company);
+        if (!settlement) return false;
+        for (const id of ['start-modal', 'market-modal', 'level-modal', 'hammurabi-modal']) {
+            const modal = document.getElementById(id);
+            if (modal) modal.style.display = 'none';
+        }
+        this.developmentMode = true;
+        this.gameState = 'report';
+        this.isPaused = true;
+        this.clearDriveKeys();
+        this.setDriveChrome(false);
+        for (const id of ['build-controls', 'test-controls']) {
+            const controls = document.getElementById(id);
+            if (controls) controls.style.display = 'none';
+        }
+        const guide = document.getElementById('build-guide');
+        if (guide) guide.hidden = true;
+        const designPanel = document.getElementById('projektering');
+        if (designPanel) designPanel.hidden = true;
+        const plot = plotById(settlement.plotId);
+        const use = useById(settlement.useId);
+        if (!plot || !use || !validSettlement(this.company, settlement)) {
+            const modal = document.getElementById('report-modal');
+            if (modal) {
+                modal.style.display = 'flex';
+                modal.textContent = 'Den sparade avräkningen kan inte läsas. Inga nya ekonomiska ändringar har gjorts.';
+            }
+            return true;
+        }
+        this.showDevelopmentReport(settlement, plot, use);
+        return true;
     }
 
     materialIsReady(materialKey) {
@@ -200,6 +255,7 @@ export class StructonGame {
     }
 
     syncConstructionDays() {
+        if (pendingSettlement(this.company)) return;
         if (!this.developmentMode || !this.company.active) return;
         const plot = plotById(this.company.active.plotId);
         if (!plot) return;
@@ -216,6 +272,7 @@ export class StructonGame {
     }
 
     showStartScreen() {
+        if (this.showPendingSettlement()) return;
         const modal = document.getElementById('start-modal');
         if (!modal) {
             this.showMarket();
@@ -232,6 +289,7 @@ export class StructonGame {
     }
 
     showMarket() {
+        if (this.showPendingSettlement()) return;
         if (this.gameState !== 'market') this.marketReturnState = this.gameState;
         this.developmentMode = true;
         this.gameState = 'market';
@@ -307,6 +365,7 @@ export class StructonGame {
     }
 
     buyAndChooseUse(plotId) {
+        if (this.showPendingSettlement()) return;
         const owned = this.company.ownedPlotIds.includes(plotId);
         const buildingSame = this.company.active?.plotId === plotId
             && this.currentLevel?.development?.plotId === plotId
@@ -411,6 +470,7 @@ export class StructonGame {
     }
 
     beginPropertyProject(plotId, useId) {
+        if (this.showPendingSettlement()) return;
         const alreadyChosen = this.company.active?.plotId === plotId && this.company.active?.useId === useId;
         const chosen = alreadyChosen
             ? { ok: true, plot: plotById(plotId), use: useById(useId) }
@@ -446,6 +506,7 @@ export class StructonGame {
     }
 
     enterCity() {
+        if (this.showPendingSettlement()) return;
         const market = document.getElementById('market-modal');
         if (market) market.style.display = 'none';
         this.developmentMode = true;
@@ -533,6 +594,7 @@ export class StructonGame {
     }
 
     startLevel(index) {
+        if (this.showPendingSettlement()) return;
         if (index && typeof index === 'object') {
             this.isSandbox = false;
             this.currentLevel = index;
@@ -713,6 +775,7 @@ export class StructonGame {
     }
 
     startTest() {
+        if (this.showPendingSettlement() || this.gameState !== 'build') return;
         if (this.physics.members.length === 0) {
             this.showToast('Du måste bygga en konstruktion innan du testar!');
             return;
@@ -986,6 +1049,7 @@ export class StructonGame {
     }
 
     stopTest(returnToBuild = true) {
+        if (this.showPendingSettlement()) return;
         this.environment.reset();
         this.audio.updateWind(0);
         this.audio.updateEarthquake(0);
@@ -1018,6 +1082,7 @@ export class StructonGame {
     }
 
     finishTest() {
+        if (this.showPendingSettlement() || this.gameState !== 'test') return;
         this.gameState = 'report';
         this.environment.reset();
         this.audio.updateWind(0);
@@ -1028,8 +1093,11 @@ export class StructonGame {
 
         const stats = this.physics.stats;
         const lvl = this.currentLevel;
-        if (this.developmentMode && plotById(this.company.active?.plotId) && useById(this.company.active?.useId)) {
-            this.finishDevelopment(stats);
+        if (this.developmentMode) {
+            // En gammal avslutscallback får inte falla igenom till kampanjlogiken.
+            if (plotById(this.company.active?.plotId) && useById(this.company.active?.useId)) {
+                this.finishDevelopment(stats);
+            }
             return;
         }
         const remainingBudget = lvl.budget - stats.totalCost;
@@ -1062,8 +1130,10 @@ export class StructonGame {
     }
 
     finishDevelopment(stats) {
+        if (this.showPendingSettlement() || this.gameState !== 'report') return;
         const plot = plotById(this.company.active?.plotId);
         const use = useById(this.company.active?.useId);
+        if (!plot || !use) return;
         const result = settleProject({
             plot,
             use,
@@ -1072,21 +1142,19 @@ export class StructonGame {
             daysUsed: this.company.active?.daysUsed || 0,
             structureCost: stats.totalCost
         });
-        this.company.cash -= result.totalCost;
-        this.company.cash += result.income;
-        this.lastDevelopmentResult = result;
-        if (result.ok) {
-            this.company.completed.push({ plotId: plot.id, useId: use.id, profit: result.profit });
-            this.company.active = null;
-            this.audio.playVictory();
-        } else {
-            this.audio.playAlarm();
+        const next = bookSettlement(this.company, result, newSettlementId());
+        if (!this.commitSettlementState(next)) {
+            this.stopTest(true);
+            this.showToast('Avräkningen kunde inte sparas. Kassa och projektstatus är oförändrade.');
+            return;
         }
-        this.saveCompany();
-        this.showDevelopmentReport(result, plot, use);
+        if (result.ok) this.audio.playVictory();
+        else this.audio.playAlarm();
+        this.showPendingSettlement();
     }
 
-    showDevelopmentReport(result, plot, use) {
+    showDevelopmentReport(settlement, plot, use) {
+        const { result, id } = settlement;
         const modal = document.getElementById('report-modal');
         if (!modal) return;
         this.gameState = 'report';
@@ -1098,7 +1166,7 @@ export class StructonGame {
                 <div class="report-body">
                     <p class="engineer-comment">${result.ok
                         ? `${plot.name} blev ${use.name}. Intäkten är bokförd.`
-                        : result.reasons.join(' ')}</p>
+                        : escapeReportText(result.reasons.join(' '))}</p>
                     <div class="report-stats">
                         <div class="report-row"><span>Area:</span> <strong>${result.area} m² · ${result.floors} våningar</strong></div>
                         <div class="report-row"><span>Pelaravstånd:</span> <strong>${result.spacing.toFixed(1)} m</strong></div>
@@ -1107,6 +1175,8 @@ export class StructonGame {
                         <div class="report-row"><span>Försening:</span> <strong>${result.delayCost.toLocaleString('sv-SE')} kr</strong></div>
                         <div class="report-row"><span>Projektrisk:</span> <strong>${result.overrun.toLocaleString('sv-SE')} kr</strong></div>
                         <div class="report-row"><span>Intäkt:</span> <strong>${result.income.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Totalkostnad:</span> <strong>${result.totalCost.toLocaleString('sv-SE')} kr</strong></div>
+                        <div class="report-row"><span>Resultat:</span> <strong>${result.profit.toLocaleString('sv-SE')} kr</strong></div>
                         <div class="report-row"><span>Kassa:</span> <strong>${this.company.cash.toLocaleString('sv-SE')} kr</strong></div>
                     </div>
                 </div>
@@ -1118,25 +1188,38 @@ export class StructonGame {
         `;
         modal.style.display = 'flex';
         const retry = document.getElementById('report-retry-btn');
-        if (retry) {
-            retry.addEventListener('click', () => {
-                this.company.cash += result.totalCost;
-                this.company.cash -= result.income;
-                this.lastDevelopmentResult = null;
-                this.saveCompany();
-                modal.style.display = 'none';
-                this.stopTest(true);
-            });
-        }
-        document.getElementById('report-market-btn').addEventListener('click', () => {
-            modal.style.display = 'none';
-            this.stopTest(false);
-            this.company.active = null;
+        retry?.addEventListener('click', () => this.chooseSettlementAction(id, 'retry'));
+        document.getElementById('report-market-btn')?.addEventListener('click',
+            () => this.chooseSettlementAction(id, 'exit'));
+    }
+
+    chooseSettlementAction(id, action) {
+        const settlement = pendingSettlement(this.company);
+        let next = resolveSettlement(this.company, id, action);
+        if (!next) return; // redan hanterad eller gammal knapp från ett tidigare försök
+        const plot = plotById(settlement.plotId);
+        if (action === 'exit') {
             const site = plotSite(plot.id);
-            if (site) this.company.car = createCar({ x: site.x, z: site.z, heading: 0 });
-            this.saveCompany();
+            if (site) next = { ...next, car: createCar({ x: site.x, z: site.z, heading: 0 }) };
+        }
+        if (!this.commitSettlementState(next)) {
+            this.showToast('Rapportvalet kunde inte sparas. Försök igen.');
+            return;
+        }
+        const modal = document.getElementById('report-modal');
+        if (modal) modal.style.display = 'none';
+        if (action === 'retry') {
+            if (this.currentLevel?.development?.plotId === settlement.plotId) {
+                this.stopTest(true);
+            } else {
+                // Vid omladdning finns inget fysikläge i minnet. Återuppta
+                // samma köpta projekt (och dess sparade projektering).
+                this.beginPropertyProject(settlement.plotId, settlement.useId);
+            }
+        } else {
+            this.stopTest(false);
             this.enterCity();
-        });
+        }
     }
 
     showInspectionReport(isPassed, stars, remainingBudget) {
@@ -1460,6 +1543,7 @@ export class StructonGame {
     }
 
     assignProjectTeam({ silent = false } = {}) {
+        if (this.showPendingSettlement()) return;
         const plot = plotById(this.company.active?.plotId);
         const use = useById(this.company.active?.useId);
         const design = this.ensureDesign();

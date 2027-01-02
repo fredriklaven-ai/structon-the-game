@@ -4,12 +4,20 @@
  */
 
 import { checkDevelopmentConstraints, columnBases } from './development.js';
+import { assessLoad, designProblems, structureHasFloorBeams, structureHasStruts } from './projektering.js';
 
 const HOW_TO = [
     'Nod: dra en pelare eller balk. Noderna skapas i ändarna och snäpper till närmaste meter. Ett tryck utan drag lämnar ingen nod.',
     'Pelare: välj Pelare och dra rakt upp från en nod.',
     'Balk: välj Balk och dra sidledes mellan två noder.',
     'Analys: när kraven är nådda, välj Analys eller Invig projektet.'
+];
+
+const PROJECT_HOW = [
+    'Komponenter: välj stomme, våningar, pelaravstånd och djup.',
+    'Bjälklag: låt våningarna få bjälklag, inte bara ett tak.',
+    'Strävor: välj strävor så huset tar vind och skalv.',
+    'Projekteringsgruppen reser huset. Invig när lastprovet klaras.'
 ];
 
 function liveMembers(members) {
@@ -96,11 +104,8 @@ function dragHint(tool) {
     if (tool === 'column') return 'Dra rakt upp och släpp. Pelaren ska stå nära lodlinjen.';
     if (tool === 'build') return 'Dra till nästa nod och släpp för att sätta balken.';
     if (tool === 'pile') return 'Dra nedåt från marken för att sätta pålen.';
+    if (tool === 'strut') return 'Dra snett mellan två noder och släpp för att sätta strävan.';
     return 'Dra till nästa punkt och släpp för att koppla elementet.';
-}
-
-function missingMaterial(ordered, key) {
-    return Array.isArray(ordered) && !ordered.includes(key);
 }
 
 function constraintAdvice(reason, input) {
@@ -166,33 +171,15 @@ export function buildGuide(input = {}) {
     const depth = members.length ? measured.depth : (Number(input.buildingDepth) || 0);
     const target = Number(input.targetHeight) || 0;
     const development = !!input.developmentMode;
-    const ordered = input.orderedMaterials || [];
     const tool = input.activeTool || 'build';
     const dragging = !!input.dragging;
-    const columnMaterial = input.columnMaterial || 'column_wood';
     const beamMaterial = input.beamMaterial || 'wood';
-    const columnLabel = input.columnLabel || 'pelare';
-    const beamLabel = input.beamLabel || 'balkar';
+    const columnMaterial = input.columnMaterial || 'column_wood';
+    const floorsNeeded = Number(input.minFloors) || input.use?.minFloors || 0;
 
     let guide;
-    if (development && ordered.length === 0) {
-        guide = {
-            step: 1,
-            id: 'order',
-            title: 'Beställ material',
-            next: `Tryck på ett material märkt Beställ innan du bygger. Börja med ${columnLabel} och ${beamLabel}.`,
-            recommendTool: null,
-            recommendMaterial: columnMaterial
-        };
-    } else if (development && frame.columns === 0 && missingMaterial(ordered, columnMaterial)) {
-        guide = {
-            step: 1,
-            id: 'order',
-            title: 'Beställ pelare',
-            next: 'Beställ pelarmaterialet i listen längst ned. Sedan kan du resa stommen.',
-            recommendTool: null,
-            recommendMaterial: columnMaterial
-        };
+    if (development) {
+        guide = projectGuide(input, { members, height, depth, target, floorsNeeded });
     } else if (frame.columns === 0) {
         guide = {
             step: 2,
@@ -235,19 +222,60 @@ export function buildGuide(input = {}) {
                     ...advice
                 };
             }
-        } else {
+        } else if (floorsNeeded >= 2 && !structureHasFloorBeams(members, input.surfaceY, floorsNeeded)) {
             guide = {
                 step: 5,
-                id: 'ready',
-                title: 'Huset är redo att analyseras',
-                next: 'Stommen når kraven. Välj Analys och tryck på en balk för att se krafterna, eller tryck Invig projektet.',
-                recommendTool: 'inspect',
-                recommendMaterial: null
+                id: 'floors',
+                title: 'Lägg bjälklag',
+                next: 'Stommen når höjden, men våningarna saknar bjälklag. Välj Balk och dra bjälklag mellan pelarna på varje våning.',
+                recommendTool: 'build',
+                recommendMaterial: beamMaterial
             };
+        } else if (!structureHasStruts(members)) {
+            guide = {
+                step: 6,
+                id: 'struts',
+                title: 'Sätt strävor',
+                next: 'Huset saknar strävor. Välj Sträva och dra snett i båda riktningarna så stommen tar vind och skalv.',
+                recommendTool: 'strut',
+                recommendMaterial: input.strutMaterial || 'strut_wood'
+            };
+        } else {
+            const load = input.dragging ? { ok: false, skipped: true } : assessLoad(members, input.testScenario, input.ground, input.maxStressAllowed);
+            if (input.testScenario && load.unbounded) {
+                guide = {
+                    step: 6,
+                    id: 'load',
+                    title: 'Starta lastprovet själv',
+                    next: 'Sandlådans lastprov är öppet och körs inte i vägledningen. Starta testet själv när stommen är klar.',
+                    recommendTool: 'inspect',
+                    recommendMaterial: null
+                };
+            } else if (input.testScenario && !load.ok) {
+                guide = {
+                    step: 6,
+                    id: 'load',
+                    title: 'Stommen håller inte lasten',
+                    next: load.skipped
+                        ? 'Släpp elementet innan lastprovet.'
+                        : `Lastprovet klaras inte. ${load.broken} element brister. Förstärk med fler strävor eller en starkare stomme.`,
+                    recommendTool: 'strut',
+                    recommendMaterial: input.strutMaterial || 'strut_wood'
+                };
+            } else {
+                guide = {
+                    step: 7,
+                    id: 'ready',
+                    title: 'Huset är redo att analyseras',
+                    next: 'Stommen klarar lastprovet. Välj Analys och tryck på en balk för att se krafterna, eller tryck Invig projektet.',
+                    recommendTool: 'inspect',
+                    recommendMaterial: null
+                };
+            }
         }
     }
 
-    if (dragging && guide.id !== 'order') {
+    if (dragging && guide.id !== 'order' && guide.id !== 'choose' && guide.id !== 'assign') {
         guide = { ...guide, next: dragHint(tool), ready: false };
         if (guide.id === 'ready') {
             guide = {
@@ -263,8 +291,121 @@ export function buildGuide(input = {}) {
 
     return {
         ...guide,
-        total: 5,
-        how: HOW_TO,
+        total: development ? 5 : 7,
+        how: development ? PROJECT_HOW : HOW_TO,
         ready: guide.id === 'ready'
+    };
+}
+
+function projectGuide(input, frame) {
+    const plot = input.plot;
+    const use = input.use;
+    const design = input.design;
+    const problems = designProblems(plot, use, design);
+    if (!design || problems.length) {
+        const floorAsk = design && problems.some((reason) => /våning/i.test(reason));
+        return {
+            step: 1,
+            id: 'choose',
+            title: floorAsk ? 'Välj våningar' : 'Välj komponenter',
+            next: problems[0] || 'Välj stomme, våningar, bjälklag och strävor. Ge sedan uppdraget till projekteringsgruppen.',
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    if (!design.floorBeams) {
+        return {
+            step: 2,
+            id: 'floors',
+            title: 'Välj bjälklag',
+            next: 'Huset saknar bjälklag. Välj bjälklag i projekteringen och ge projekteringsgruppen ett nytt uppdrag.',
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    if (!design.struts || design.struts === 'none') {
+        return {
+            step: 3,
+            id: 'struts',
+            title: 'Välj strävor',
+            next: 'Huset saknar strävor. Välj strävor i projekteringen så stommen tar vind och skalv.',
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    if (!input.designed || !(input.members || []).length) {
+        return {
+            step: 4,
+            id: 'assign',
+            title: 'Ge uppdraget till projekteringsgruppen',
+            next: 'Komponenterna är valda. Tryck Ge uppdrag så reser projekteringsgruppen huset. Du drar inte varje balk själv.',
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    const surfaceY = input.surfaceY || (() => 0);
+    if (!structureHasFloorBeams(input.members, surfaceY, design.floors)) {
+        return {
+            step: 2,
+            id: 'floors',
+            title: 'Välj bjälklag',
+            next: 'Den resta stommen saknar bjälklag. Välj bjälklag och ge projekteringsgruppen ett nytt uppdrag.',
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    if (!structureHasStruts(input.members)) {
+        return {
+            step: 3,
+            id: 'struts',
+            title: 'Välj strävor',
+            next: 'Den resta stommen saknar strävor. Välj strävor och ge projekteringsgruppen ett nytt uppdrag.',
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    const constraint = plot && use
+        ? checkDevelopmentConstraints(plot, use, { buildingHeight: frame.height, buildingDepth: frame.depth }, input.members)
+        : { ok: true, reasons: [] };
+    if (!constraint.ok) {
+        return {
+            step: 4,
+            id: 'assign',
+            title: 'Ändra projekteringen',
+            next: `${constraint.reasons[0]} Ändra komponenterna och ge projekteringsgruppen ett nytt uppdrag.`,
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    const load = input.dragging ? { ok: false, skipped: true } : assessLoad(input.members, input.testScenario || plot?.testScenario, input.ground || plot?.ground, input.maxStressAllowed ?? 0.9);
+    if (load.unbounded) {
+        return {
+            step: 4,
+            id: 'load',
+            title: 'Starta lastprovet själv',
+            next: 'Lastprovet är öppet och körs inte i vägledningen. Starta testet själv när stommen är klar.',
+            recommendTool: 'inspect',
+            recommendMaterial: null
+        };
+    }
+    if (!load.ok) {
+        return {
+            step: 4,
+            id: 'load',
+            title: 'Stommen håller inte lasten',
+            next: load.skipped
+                ? 'Vänta tills projekteringsgruppen har rest huset.'
+                : `Lastprovet klaras inte. ${load.broken} element brister. Välj en starkare stomme eller strävor och ge projekteringsgruppen ett nytt uppdrag.`,
+            recommendTool: null,
+            recommendMaterial: null
+        };
+    }
+    return {
+        step: 5,
+        id: 'ready',
+        title: 'Huset är redo att invigas',
+        next: 'Projekteringsgruppen har rest en stomme som klarar lastprovet. Välj Analys eller tryck Invig projektet.',
+        recommendTool: 'inspect',
+        recommendMaterial: null
     };
 }

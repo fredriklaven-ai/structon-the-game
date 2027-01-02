@@ -856,7 +856,8 @@ export class UIManager {
         const snapshot = {
             nodes: this.game.physics.nodes.map(n => ({
                 x: n.x, y: n.y, z: n.z || 0, fixed: n.fixed, soilType: n.soilType, id: n.id,
-                isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor
+                isBedrockPinned: n.isBedrockPinned, isGroundAnchor: n.isGroundAnchor,
+                pileHeadHeld: !!n.pileHeadHeld, pileHeadPrev: n.pileHeadPrev || null
             })),
             members: this.game.physics.members.filter(m => !m.isBroken).map(m => ({
                 nodeAIdx: this.game.physics.nodes.indexOf(m.nodeA),
@@ -889,6 +890,8 @@ export class UIManager {
             node.isBedrockPinned = !!nData.isBedrockPinned;
             node.initialBedrockPinned = node.isBedrockPinned;
             node.isGroundAnchor = !!nData.isGroundAnchor;
+            node.pileHeadHeld = !!nData.pileHeadHeld;
+            node.pileHeadPrev = nData.pileHeadPrev || null;
             nodeMap.push(node);
         }
 

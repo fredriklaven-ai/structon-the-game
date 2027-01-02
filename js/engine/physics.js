@@ -87,6 +87,7 @@ export class PhysicsEngine {
         }
         this.debris = [];
         this.particles = [];
+        this._recomputePileHolds();
         this.updateNodeMasses();
         this.calculateStats();
     }
@@ -229,6 +230,128 @@ export class PhysicsEngine {
         // Spetsbärande: förankra tippen i/till berg
         this._tryPinEndBearingTip(member.nodeA, mat);
         this._tryPinEndBearingTip(member.nodeB, mat);
+        this._recomputePileHolds();
+    }
+
+    /** Påle till berg håller också grundnoden, så skred inte drar iväg sockeln. */
+    _holdPileHead(member) {
+        const a = member.nodeA;
+        const b = member.nodeB;
+        if (!a || !b) return;
+        const lower = (a.y ?? 0) <= (b.y ?? 0) ? a : b;
+        const upper = lower === a ? b : a;
+        if ((upper.y ?? 0) - (lower.y ?? 0) < 0.4) return;
+        if (!this._pileSupportBelowSurface(lower)) return;
+        if (!this._nodeReachesRock(lower)) return;
+        const head = upper;
+        const terrain = this.terrain;
+        const surf = terrain ? terrain.surfaceY(head.x) : 0;
+        if (head.y > surf + 0.45) return;
+        if (!head.pileHeadHeld) {
+            const alreadyHeld = head.fixed && head.isBedrockPinned && !head.pileTipBearing;
+            head.pileHeadPrev = alreadyHeld ? this._naturalAnchorage(head) : this._captureAnchorage(head);
+            head.pileHeadHeld = true;
+        }
+        head.fixed = true;
+        head.initialFixed = true;
+        head.isBedrockPinned = true;
+        head.initialBedrockPinned = true;
+        head.isGroundAnchor = true;
+    }
+
+    _captureAnchorage(node) {
+        return {
+            fixed: !!node.fixed,
+            initialFixed: !!node.initialFixed,
+            isBedrockPinned: !!node.isBedrockPinned,
+            initialBedrockPinned: !!node.initialBedrockPinned,
+            isGroundAnchor: !!node.isGroundAnchor
+        };
+    }
+
+    _naturalAnchorage(node) {
+        const terrain = this.terrain;
+        if (!terrain) {
+            const onGround = (node.y ?? 0) <= 0.15;
+            return {
+                fixed: onGround,
+                initialFixed: onGround,
+                isBedrockPinned: false,
+                initialBedrockPinned: false,
+                isGroundAnchor: onGround
+            };
+        }
+        const cls = terrain.classify(node.x, node.y);
+        const surf = terrain.surfaceY(node.x);
+        if (cls === 'rock' || terrain.isSolidRockForPin(node.x, node.y)) {
+            return {
+                fixed: true,
+                initialFixed: true,
+                isBedrockPinned: true,
+                initialBedrockPinned: true,
+                isGroundAnchor: true
+            };
+        }
+        const atSurface = node.y <= surf + 0.35;
+        if (cls === 'soil' || atSurface) {
+            const soil = terrain.soilAt(node.x, Math.min(node.y, surf - 0.05));
+            const firm = atSurface && !soil?.requiresPiling;
+            return {
+                fixed: firm,
+                initialFixed: firm,
+                isBedrockPinned: false,
+                initialBedrockPinned: false,
+                isGroundAnchor: true
+            };
+        }
+        return {
+            fixed: false,
+            initialFixed: false,
+            isBedrockPinned: false,
+            initialBedrockPinned: false,
+            isGroundAnchor: false
+        };
+    }
+
+    _pileSupportBelowSurface(node) {
+        if (!node) return false;
+        if (node.pileTipBearing) return true;
+        const terrain = this.terrain;
+        const surf = terrain ? terrain.surfaceY(node.x) : 0;
+        return (node.y ?? 0) < surf - 0.35;
+    }
+
+    _nodeReachesRock(node, seen = new Set()) {
+        if (!node || seen.has(node)) return false;
+        seen.add(node);
+        if (node.pileTipBearing) return true;
+        if (node.isBedrockPinned && !node.pileHeadHeld) return true;
+        for (const member of node.connectedMembers || []) {
+            if (!member || member.isBroken || !member.material?.isPile || member.material?.isFrictionPile) continue;
+            const other = member.nodeA === node ? member.nodeB : member.nodeA;
+            if (!other || (other.y ?? 0) >= (node.y ?? 0) - 0.2) continue;
+            if (!this._pileSupportBelowSurface(other) && !(other.isBedrockPinned && !other.pileHeadHeld)) continue;
+            if (this._nodeReachesRock(other, seen)) return true;
+        }
+        return false;
+    }
+
+    _recomputePileHolds() {
+        for (const node of this.nodes) {
+            if (!node.pileHeadHeld) continue;
+            const prev = node.pileHeadPrev || this._naturalAnchorage(node);
+            node.fixed = !!prev.fixed;
+            node.initialFixed = !!prev.initialFixed;
+            node.isBedrockPinned = !!prev.isBedrockPinned;
+            node.initialBedrockPinned = !!prev.initialBedrockPinned;
+            node.isGroundAnchor = !!prev.isGroundAnchor;
+            node.pileHeadHeld = false;
+            node.pileHeadPrev = null;
+        }
+        const piles = this.members
+            .filter((member) => member && !member.isBroken && member.material?.isPile && !member.material?.isFrictionPile)
+            .sort((a, b) => Math.min(a.nodeA.y ?? 0, a.nodeB.y ?? 0) - Math.min(b.nodeA.y ?? 0, b.nodeB.y ?? 0));
+        for (const member of piles) this._holdPileHead(member);
     }
 
     _tryPinPileToBedrock(node) {
@@ -341,6 +464,10 @@ export class PhysicsEngine {
             // Rensa från noder
             member.nodeA.connectedMembers = member.nodeA.connectedMembers.filter(m => m !== member);
             member.nodeB.connectedMembers = member.nodeB.connectedMembers.filter(m => m !== member);
+
+            if (member.material?.isPile && !member.material?.isFrictionPile) {
+                this._recomputePileHolds();
+            }
 
             // Rensa ensamma fria noder som inte är grundförankrade
             this.cleanOrphanNodes();
@@ -804,6 +931,10 @@ export class PhysicsEngine {
         // Ta bort från anslutningslistor
         member.nodeA.connectedMembers = member.nodeA.connectedMembers.filter(m => m !== member);
         member.nodeB.connectedMembers = member.nodeB.connectedMembers.filter(m => m !== member);
+
+        if (member.material?.isPile && !member.material?.isFrictionPile) {
+            this._recomputePileHolds();
+        }
 
         // Skapa skräp / rasmassa som faller
         const midX = (member.nodeA.x + member.nodeB.x) / 2;
